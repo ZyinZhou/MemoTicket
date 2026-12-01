@@ -8,6 +8,7 @@
             <el-menu :default-active="$route.path" class="menu" router>
                 <el-menu-item index="/profile">账号设置</el-menu-item>
                 <el-menu-item index="/tickets">我的票夹</el-menu-item>
+                <el-menu-item index="/my/shares">我的分享</el-menu-item>
             </el-menu>
 
             <el-button type="danger" plain style="margin-top: 20px; width: 80%;" @click="handleLogout">退出登录</el-button>

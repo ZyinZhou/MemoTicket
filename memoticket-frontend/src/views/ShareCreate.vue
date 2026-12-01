@@ -1,14 +1,16 @@
 <template>
-    <CommunityPage active="feed">
+    <CommunityPage :active="isEdit ? 'shares' : 'feed'">
         <div class="page-head">
-            <router-link to="/community/feed" class="back-link">← 返回社区动态</router-link>
-            <h1>发布体验分享</h1>
-            <p>记录真实的感受：好在哪里、踩了什么坑、值不值得推荐。</p>
+            <router-link :to="isEdit ? `/share/${editId}` : '/community/feed'" class="back-link">
+                {{ isEdit ? '← 返回分享详情' : '← 返回社区动态' }}
+            </router-link>
+            <h1>{{ isEdit ? '编辑体验分享' : '发布体验分享' }}</h1>
+            <p>{{ isEdit ? '修改后会立即更新到社区动态，点赞、评论和发布时间保持不变。' : '记录真实的感受：好在哪里、踩了什么坑、值不值得推荐。' }}</p>
         </div>
 
         <div class="create-layout">
             <!-- 表单 -->
-            <el-card class="form-card" shadow="never">
+            <el-card class="form-card" shadow="never" v-loading="loadingShare">
                 <el-form
                     ref="formRef"
                     :model="form"
@@ -39,7 +41,7 @@
                             </el-select>
                         </el-form-item>
 
-                        <el-form-item label="关联票根（可选）" class="form-col">
+                        <el-form-item label="关联我的票根（可选）" class="form-col">
                             <el-select
                                 v-model="form.ticketId"
                                 placeholder="从我的票夹中选择"
@@ -54,6 +56,9 @@
                                     :value="ticket.id"
                                 />
                             </el-select>
+                            <p v-if="optionsLoaded && !tickets.length" class="field-hint">
+                                我的票夹还是空的，<router-link to="/ticket/edit">先记录一张票根</router-link>
+                            </p>
                         </el-form-item>
                     </div>
 
@@ -109,9 +114,9 @@
 
                     <div class="form-actions">
                         <el-button type="primary" size="large" :loading="submitting" @click="handleSubmit">
-                            {{ submitting ? '发布中…' : '发布分享' }}
+                            {{ submitting ? (isEdit ? '保存中…' : '发布中…') : (isEdit ? '保存修改' : '发布分享') }}
                         </el-button>
-                        <el-button size="large" @click="resetForm">清空</el-button>
+                        <el-button v-if="!isEdit" size="large" @click="resetForm">清空</el-button>
                         <el-button size="large" text @click="goBack">取消</el-button>
                     </div>
                 </el-form>
@@ -142,24 +147,33 @@
 </template>
 
 <script setup>
-    import { computed, onMounted, reactive, ref } from 'vue'
-    import { useRouter } from 'vue-router'
+    import { computed, onMounted, reactive, ref, watch } from 'vue'
+    import { useRoute, useRouter } from 'vue-router'
     import { ElMessage } from 'element-plus'
     import CommunityPage from '../components/CommunityPage.vue'
     import ShareCard from '../components/ShareCard.vue'
     import {
         createShareApi,
         getCommunityInterestsApi,
-        getShareableTicketsApi
+        getShareDetailApi,
+        getShareableTicketsApi,
+        updateShareApi
     } from '../api/community'
 
+    const route = useRoute()
     const router = useRouter()
 
     const formRef = ref(null)
     const submitting = ref(false)
+    const loadingShare = ref(false)
+    const optionsLoaded = ref(false)
     const interests = ref([])
     const tickets = ref([])
     const imageInput = ref('')
+    const editingCreateTime = ref('')
+
+    const isEdit = computed(() => Boolean(route.params.id))
+    const editId = computed(() => route.params.id)
 
     const form = reactive({
     title: '',
@@ -218,7 +232,7 @@
     commentCount: 0,
     liked: false,
     favorited: false,
-    createTime: new Date().toISOString()
+    createTime: editingCreateTime.value || new Date().toISOString()
     }))
 
     const loadOptions = async () => {
@@ -232,7 +246,77 @@
     } catch (error) {
     console.error('发布页选项加载失败', error)
     ElMessage.warning('兴趣或票根数据加载失败，仍可手动填写内容')
+    } finally {
+    optionsLoaded.value = true
     }
+    }
+
+    // 编辑模式：校验作者身份并回填表单
+    const loadExisting = async () => {
+    loadingShare.value = true
+    try {
+    const res = await getShareDetailApi(editId.value)
+    const data = res.data
+    if (!data) {
+    ElMessage.error('分享不存在或已被删除')
+    router.replace('/my/shares')
+    return
+    }
+    if (Number(data.author?.id) !== Number(localStorage.getItem('user_id'))) {
+    ElMessage.warning('只能编辑自己发布的分享')
+    router.replace(`/share/${editId.value}`)
+    return
+    }
+
+    // 关联票根可能不在当前票夹里（票根被删或演示数据），补一个只读选项用于回显
+    if (data.ticket?.id && !tickets.value.some((item) => Number(item.id) === Number(data.ticket.id))) {
+    tickets.value.unshift({ ...data.ticket })
+    }
+
+    Object.assign(form, {
+    title: data.title || '',
+    interestId: data.interestId ?? '',
+    ticketId: data.ticket?.id ?? '',
+    rating: data.rating || 5,
+    tags: [...(data.tags || [])],
+    images: [...(data.images || [])],
+    content: data.content || ''
+    })
+    editingCreateTime.value = data.createTime || ''
+    } catch (error) {
+    console.error('分享加载失败', error)
+    ElMessage.error('分享加载失败，请稍后重试')
+    router.replace('/my/shares')
+    } finally {
+    loadingShare.value = false
+    }
+    }
+
+    // 从「我的票夹」点击「分享」进入时，自动选中对应票根并带入标题、评分与标签
+    const applyTicketFromQuery = () => {
+    const raw = route.query.ticketId
+    if (!raw || isEdit.value) return
+
+    const ticketId = Number(raw)
+    if (!Number.isFinite(ticketId)) return
+
+    if (!tickets.value.some((item) => Number(item.id) === ticketId)) {
+    ElMessage.warning('未找到该票根，请重新选择')
+    return
+    }
+
+    form.ticketId = ticketId
+    handleTicketChange(ticketId)
+    ElMessage.success('已带入票根信息，补充内容即可发布')
+    }
+
+    const initialize = async () => {
+    await loadOptions()
+    if (isEdit.value) {
+    await loadExisting()
+    return
+    }
+    applyTicketFromQuery()
     }
 
     const handleTicketChange = (ticketId) => {
@@ -281,13 +365,11 @@
     if (!valid) return
     if (!localStorage.getItem('token')) {
     ElMessage.warning('登录后才能发布分享')
-    router.push({ path: '/login', query: { redirect: '/share/create' } })
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
     }
 
-    submitting.value = true
-    try {
-    const res = await createShareApi({
+    const payload = {
     title: form.title.trim(),
     content: form.content.trim(),
     interestId: form.interestId,
@@ -295,12 +377,27 @@
     rating: form.rating,
     tags: form.tags,
     images: form.images
-    })
+    }
+
+    submitting.value = true
+    try {
+    if (isEdit.value) {
+    const res = await updateShareApi(editId.value, payload)
+    if (res.data === null) {
+    ElMessage.error('保存失败，可能没有编辑权限')
+    return
+    }
+    ElMessage.success('修改已保存')
+    router.push(`/share/${editId.value}`)
+    return
+    }
+
+    const res = await createShareApi(payload)
     ElMessage.success('分享发布成功')
     const newId = res.data?.id
     router.push(newId ? `/share/${newId}` : '/community/feed')
     } catch (error) {
-    console.error('发布失败', error)
+    console.error(isEdit.value ? '保存失败' : '发布失败', error)
     } finally {
     submitting.value = false
     }
@@ -314,11 +411,30 @@
     form.rating = 5
     form.ticketId = ''
     imageInput.value = ''
+    editingCreateTime.value = ''
     }
 
-    const goBack = () => router.push('/community/feed')
+    const goBack = () => {
+    if (isEdit.value) {
+    router.push(`/share/${editId.value}`)
+    } else {
+    router.push('/community/feed')
+    }
+    }
 
-    onMounted(loadOptions)
+    // 同一组件在「发布」与「编辑」路由间切换时重新初始化
+    watch(
+    () => route.name,
+    (name) => {
+    if (name === 'ShareEdit') {
+    initialize()
+    } else if (name === 'ShareCreate') {
+    resetForm()
+    }
+    }
+    )
+
+    onMounted(initialize)
 </script>
 
 <style scoped>
@@ -378,6 +494,18 @@
     .form-col {
         flex: 1;
         min-width: 0;
+    }
+
+    .field-hint {
+        margin: 6px 0 0;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #909399;
+    }
+
+    .field-hint a {
+        color: #409eff;
+        text-decoration: none;
     }
 
     .image-input-row {

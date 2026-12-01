@@ -1,51 +1,54 @@
 <template>
-    <div class="ticket-edit-container">
-        <el-card>
-            <h2>{{ isEdit ? '编辑票根' : '记录新票根' }}</h2>
+    <CommunityPage active="tickets">
+        <div class="ticket-edit-page">
+            <el-card>
+                <h2>{{ isEdit ? '编辑票根' : '记录新票根' }}</h2>
 
-            <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" style="max-width: 600px; margin-top: 30px;">
-                <el-form-item label="体验名称" prop="title">
-                    <el-input v-model="form.title" placeholder="如：电影《奥本海默》、剧本杀《青川怪谈》" />
-                </el-form-item>
+                <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" style="max-width: 600px; margin-top: 30px;">
+                    <el-form-item label="体验名称" prop="title">
+                        <el-input v-model="form.title" placeholder="如：电影《奥本海默》、剧本杀《青川怪谈》" />
+                    </el-form-item>
 
-                <el-form-item label="体验类型" prop="type">
-                    <el-select v-model="form.type" placeholder="请选择类型" style="width: 100%">
-                        <el-option label="电影" value="电影" />
-                        <el-option label="书籍" value="书籍" />
-                        <el-option label="剧本杀" value="剧本杀" />
-                        <el-option label="密室" value="密室" />
-                        <el-option label="旅游" value="旅游" />
-                    </el-select>
-                </el-form-item>
+                    <el-form-item label="体验类型" prop="type">
+                        <el-select v-model="form.type" placeholder="请选择类型" style="width: 100%">
+                            <el-option label="电影" value="电影" />
+                            <el-option label="书籍" value="书籍" />
+                            <el-option label="剧本杀" value="剧本杀" />
+                            <el-option label="密室" value="密室" />
+                            <el-option label="旅游" value="旅游" />
+                        </el-select>
+                    </el-form-item>
 
-                <el-form-item label="活动日期" prop="event_date">
-                    <el-date-picker v-model="form.event_date" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" style="width: 100%" />
-                </el-form-item>
+                    <el-form-item label="活动日期" prop="event_date">
+                        <el-date-picker v-model="form.event_date" type="date" placeholder="选择日期" value-format="YYYY-MM-DD" style="width: 100%" />
+                    </el-form-item>
 
-                <el-form-item label="活动地点" prop="venue">
-                    <el-input v-model="form.venue" placeholder="如：万达影城" />
-                </el-form-item>
+                    <el-form-item label="活动地点" prop="venue">
+                        <el-input v-model="form.venue" placeholder="如：万达影城" />
+                    </el-form-item>
 
-                <el-form-item label="我的评分" prop="rating">
-                    <el-rate v-model="form.rating" show-text :texts="['避雷', '较差', '还行', '推荐', '神作']" />
-                </el-form-item>
+                    <el-form-item label="我的评分" prop="rating">
+                        <el-rate v-model="form.rating" show-text :texts="['避雷', '较差', '还行', '推荐', '神作']" />
+                    </el-form-item>
 
-                <el-form-item label="体验笔记" prop="content">
-                    <el-input v-model="form.content" type="textarea" :rows="6" placeholder="写下你的推荐或避雷建议..." maxlength="500" show-word-limit />
-                </el-form-item>
+                    <el-form-item label="体验笔记" prop="content">
+                        <el-input v-model="form.content" type="textarea" :rows="6" placeholder="写下你的推荐或避雷建议..." maxlength="500" show-word-limit />
+                    </el-form-item>
 
-                <el-form-item>
-                    <el-button type="primary" @click="handleSubmit" :loading="loading">{{ isEdit ? '保存修改' : '确认记录' }}</el-button>
-                    <el-button @click="$router.back()">取消</el-button>
-                </el-form-item>
-            </el-form>
-        </el-card>
-    </div>
+                    <el-form-item>
+                        <el-button type="primary" @click="handleSubmit" :loading="loading">{{ isEdit ? '保存修改' : '确认记录' }}</el-button>
+                        <el-button @click="$router.push('/tickets')">取消</el-button>
+                    </el-form-item>
+                </el-form>
+            </el-card>
+        </div>
+    </CommunityPage>
 </template>
 
 <script setup>
     import { ref, reactive, onMounted, computed } from 'vue'
     import { useRoute, useRouter } from 'vue-router'
+    import CommunityPage from '../components/CommunityPage.vue'
     import request from '../utils/request'
     import { ElMessage } from 'element-plus'
 
@@ -122,10 +125,7 @@
 </script>
 
 <style scoped>
-    .ticket-edit-container {
-        padding: 40px;
-        background-color: #f5f7fa;
-        min-height: 100vh;
+    .ticket-edit-page {
         display: flex;
         justify-content: center;
     }

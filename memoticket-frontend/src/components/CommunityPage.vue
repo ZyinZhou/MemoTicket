@@ -8,10 +8,11 @@
             </router-link>
 
             <nav class="c-nav-links">
-                <router-link to="/home" class="nav-link">首页</router-link>
+                <router-link to="/" class="nav-link">首页</router-link>
                 <router-link to="/community" class="nav-link" :class="{ active: active === 'home' }">社区广场</router-link>
                 <router-link to="/community/feed" class="nav-link" :class="{ active: active === 'feed' }">社区动态</router-link>
-                <router-link to="/tickets" class="nav-link">我的票夹</router-link>
+                <router-link to="/tickets" class="nav-link" :class="{ active: active === 'tickets' }">我的票夹</router-link>
+                <router-link to="/my/shares" class="nav-link" :class="{ active: active === 'shares' }">我的分享</router-link>
             </nav>
 
             <div class="c-nav-actions">

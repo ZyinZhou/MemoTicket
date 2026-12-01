@@ -8,7 +8,7 @@
 // 改为 false 即可无缝切换，本文件可以整删。
 // ============================================================
 
-const STORAGE_KEY = 'memoticket_community_demo_v2'
+const STORAGE_KEY = 'memoticket_community_demo_v3'
 
 // 演示用的兴趣分类（真实环境由 /api/interests 提供）
 export const DEMO_INTERESTS = [
@@ -186,6 +186,29 @@ const seedShares = () => [
     favoriteCount: 42,
     commentCount: 0,
     createTime: '2026-11-09 22:35:00'
+  },
+  {
+    id: 8,
+    title: '补票：《奥本海默》黑白线里被我忽略的三处细节',
+    content:
+      '第一次看只顾着看核爆，这次重映特意盯着黑白线看。\n\n第一处是施特劳斯的眼镜反光，第二次出现时观众席的光刚好打在他脸上。第二处是听证会那间小房间的门，每次开关都在推进时间。第三处是结尾湖边的那一阵风，声音先停，画面才动。\n\n如果你也二刷，建议坐中间偏后的位置，黑白线的层次会更清楚。',
+    author: { id: 1, nickname: '我', color: '#0b6fb8' },
+    interestId: 4,
+    interestName: '科幻电影',
+    rating: 5,
+    tags: ['二刷', '细节', 'IMAX'],
+    images: [],
+    ticket: {
+      id: 1,
+      title: '《奥本海默》',
+      type: '电影',
+      eventDate: '2026-11-01',
+      venue: '万达影城 IMAX 厅'
+    },
+    likeCount: 18,
+    favoriteCount: 6,
+    commentCount: 0,
+    createTime: '2026-11-19 20:10:00'
   }
 ]
 
@@ -262,7 +285,8 @@ const seedComments = () => ({
       createTime: '2026-11-12 21:05:00'
     }
   ],
-  7: []
+  7: [],
+  8: []
 })
 
 const seedState = () => ({
@@ -322,6 +346,12 @@ const currentUser = () => {
     nickname: localStorage.getItem('nickname') || '我'
   }
 }
+
+const currentUserId = () => Number(localStorage.getItem('user_id')) || 0
+
+// 仅本人可编辑/删除的校验
+const isOwnShare = (share) =>
+  Boolean(share) && Number(share.author?.id) === currentUserId() && currentUserId() > 0
 
 const toCard = (share) => {
   const data = load()
@@ -401,6 +431,27 @@ export const demoShareDetail = (id) => {
 export const demoComments = (id) => {
   const data = load()
   return data.comments[Number(id)] || []
+}
+
+// 个人分享列表：只返回当前登录用户发布的分享
+export const demoMyShares = ({ page = 1, pageSize = 6 } = {}) => {
+  const data = load()
+  const userId = currentUserId()
+  const list = data.shares
+    .filter((share) => Number(share.author?.id) === userId && userId > 0)
+    .sort((a, b) => String(b.createTime).localeCompare(String(a.createTime)))
+
+  const total = list.length
+  const size = Math.max(1, Number(pageSize) || 6)
+  const current = Math.max(1, Number(page) || 1)
+  const start = (current - 1) * size
+
+  return {
+    list: list.slice(start, start + size).map(toCard),
+    total,
+    page: current,
+    pageSize: size
+  }
 }
 
 // ---------------- 写操作 ----------------
@@ -494,6 +545,53 @@ export const demoCreateShare = (payload) => {
   data.comments[share.id] = []
   save()
   return toCard(share)
+}
+
+// 修改分享：仅作者本人可操作
+export const demoUpdateShare = (id, payload) => {
+  const data = load()
+  const share = data.shares.find((item) => item.id === Number(id))
+  if (!isOwnShare(share)) return null
+
+  const interest = DEMO_INTERESTS.find((item) => item.id === Number(payload.interestId))
+  const ticket = payload.ticketId
+    ? DEMO_TICKETS.find((item) => item.id === Number(payload.ticketId))
+    : null
+
+  Object.assign(share, {
+    title: String(payload.title || '').trim(),
+    content: String(payload.content || '').trim(),
+    interestId: interest ? interest.id : null,
+    interestName: interest ? interest.name : '未分类',
+    rating: Number(payload.rating) || 5,
+    tags: Array.isArray(payload.tags) ? payload.tags.slice(0, 5) : [],
+    images: Array.isArray(payload.images) ? payload.images.filter(Boolean).slice(0, 3) : [],
+    ticket: ticket
+      ? {
+          id: ticket.id,
+          title: ticket.title,
+          type: ticket.type,
+          eventDate: ticket.eventDate,
+          venue: ticket.venue
+        }
+      : null
+  })
+  save()
+  return toCard(share)
+}
+
+// 删除分享：仅作者本人可操作，同时清理评论与点赞/收藏记录
+export const demoDeleteShare = (id) => {
+  const data = load()
+  const share = data.shares.find((item) => item.id === Number(id))
+  if (!isOwnShare(share)) return false
+
+  data.shares = data.shares.filter((item) => item.id !== share.id)
+  delete data.comments[share.id]
+  data.likedIds = data.likedIds.filter((item) => item !== share.id)
+  data.favoritedIds = data.favoritedIds.filter((item) => item !== share.id)
+  save()
+  return true
 }
 
 // 演示环境下清空本地数据，方便反复验证首发效果

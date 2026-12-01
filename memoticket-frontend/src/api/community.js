@@ -12,8 +12,12 @@
 //        参数: interestId, sort(latest|hot), keyword, page, pageSize
 //        -> { code, data: { list, total, page, pageSize } }
 //   GET  /api/community/shares/:id       分享详情
+//   GET  /api/community/shares/mine      我的分享列表（需登录）
+//        -> { code, data: { list, total, page, pageSize } }
 //   POST /api/community/shares           发布分享
 //        body: { title, content, interestId, ticketId, rating, tags, images }
+//   PUT  /api/community/shares/:id       修改分享（仅作者）
+//   DELETE /api/community/shares/:id     删除分享（仅作者）
 //   POST /api/community/shares/:id/like      点赞 / 取消点赞
 //   POST /api/community/shares/:id/favorite  收藏 / 取消收藏
 //   GET  /api/community/shares/:id/comments  评论列表
@@ -30,6 +34,9 @@ import {
   demoFeed,
   demoShareDetail,
   demoCreateShare,
+  demoMyShares,
+  demoUpdateShare,
+  demoDeleteShare,
   demoToggleLike,
   demoToggleFavorite,
   demoComments,
@@ -58,6 +65,12 @@ export const getFeedListApi = (params = {}) => {
   return request.get('/api/community/feed', { params })
 }
 
+// 个人分享列表（需登录）
+export const getMySharesApi = (params = {}) => {
+  if (COMMUNITY_DEMO_MODE) return delay(demoMyShares(params))
+  return request.get('/api/community/shares/mine', { params })
+}
+
 // 分享详情
 export const getShareDetailApi = (id) => {
   if (COMMUNITY_DEMO_MODE) return delay(demoShareDetail(id))
@@ -68,6 +81,18 @@ export const getShareDetailApi = (id) => {
 export const createShareApi = (payload) => {
   if (COMMUNITY_DEMO_MODE) return delay(demoCreateShare(payload), 420)
   return request.post('/api/community/shares', payload)
+}
+
+// 修改分享（仅作者）
+export const updateShareApi = (id, payload) => {
+  if (COMMUNITY_DEMO_MODE) return delay(demoUpdateShare(id, payload), 350)
+  return request.put(`/api/community/shares/${id}`, payload)
+}
+
+// 删除分享（仅作者）
+export const deleteShareApi = (id) => {
+  if (COMMUNITY_DEMO_MODE) return delay(demoDeleteShare(id), 260)
+  return request.delete(`/api/community/shares/${id}`)
 }
 
 // 点赞 / 取消点赞

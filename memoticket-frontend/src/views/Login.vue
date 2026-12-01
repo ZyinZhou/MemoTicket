@@ -58,10 +58,10 @@
         
         ElMessage.success('登录成功')
 
-        // 优先回到被拦截的页面（如发布分享），否则去票夹
+        // 被拦截进入登录页时回到原页面，否则默认回首页
         const redirect = route.query.redirect
         const target =
-          typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/tickets'
+          typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/'
         router.push(target)
       } catch (error) {
         console.error('登录失败', error)

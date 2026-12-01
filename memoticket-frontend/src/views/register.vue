@@ -94,8 +94,27 @@ const handleRegister = () => {
           interests: registerForm.interests
         }
         await request.post('/api/register', payload)
-        ElMessage.success('注册成功，请登录')
-        router.push('/login')
+
+        // 注册成功后尝试自动登录，直接进入首页
+        try {
+          const loginRes = await request.post('/api/login', {
+            username: registerForm.username,
+            password: registerForm.password
+          })
+          if (loginRes.token) {
+            localStorage.setItem('token', loginRes.token)
+            localStorage.setItem('user_id', loginRes.user_id)
+            ElMessage.success('注册成功，已自动登录')
+            router.push('/')
+            return
+          }
+        } catch (loginError) {
+          console.warn('注册后自动登录失败', loginError)
+        }
+
+        // 自动登录不可用时也回到首页，用户可在顶部重新登录
+        ElMessage.success('注册成功，请登录后使用')
+        router.push('/')
       } catch (error) {
         console.error('注册失败', error)
       }

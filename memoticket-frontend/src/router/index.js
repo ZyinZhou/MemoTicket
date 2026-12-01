@@ -28,12 +28,26 @@ const routes = [
     component: () => import('../views/ShareCreate.vue'),
     meta: { requiresAuth: true, title: '发布体验分享' }
   },
+  // 体验分享编辑（需登录，仅作者本人）
+  {
+    path: '/share/:id/edit',
+    name: 'ShareEdit',
+    component: () => import('../views/ShareCreate.vue'),
+    meta: { requiresAuth: true, title: '编辑体验分享' }
+  },
   // 体验分享详情
   {
     path: '/share/:id',
     name: 'ShareDetail',
     component: () => import('../views/ShareDetail.vue'),
     meta: { title: '分享详情' }
+  },
+  // 我的分享列表（需登录）
+  {
+    path: '/my/shares',
+    name: 'MyShares',
+    component: () => import('../views/MyShares.vue'),
+    meta: { requiresAuth: true, title: '我的分享' }
   },
 
   // ---------------- 票夹 ----------------

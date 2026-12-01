@@ -1,42 +1,45 @@
 <template>
-    <div class="ticket-detail-container">
-        <el-card v-loading="loading">
-            <template #header>
-                <div class="card-header">
-                    <el-button link @click="$router.back()">← 返回列表</el-button>
-                    <span>票根详情</span>
+    <CommunityPage active="tickets">
+        <div class="ticket-detail-page">
+            <el-card v-loading="loading">
+                <template #header>
+                    <div class="card-header">
+                        <el-button link @click="$router.push('/tickets')">← 返回列表</el-button>
+                        <span>票根详情</span>
+                    </div>
+                </template>
+
+                <div v-if="ticketInfo.id" class="detail-content">
+                    <h1>{{ ticketInfo.title }}</h1>
+                    <div class="meta-info">
+                        <el-tag type="success" size="large">{{ ticketInfo.type || '未分类' }}</el-tag>
+                        <span style="margin-left: 15px; color: gray;">活动日期: {{ ticketInfo.eventDate || '未记录' }}</span>
+                        <span style="margin-left: 15px; color: gray;">地点: {{ ticketInfo.venue || '未记录' }}</span>
+                    </div>
+
+                    <div class="rating-box">
+                        <span>我的评分：</span>
+                        <el-rate v-model="ticketInfo.rating" disabled show-score text-color="#ff9900" />
+                    </div>
+
+                    <el-divider />
+
+                    <div class="content-box">
+                        <h3>体验笔记</h3>
+                        <p style="white-space: pre-wrap;">{{ ticketInfo.content || '暂无评价内容' }}</p>
+                    </div>
                 </div>
-            </template>
 
-            <div v-if="ticketInfo.id" class="detail-content">
-                <h1>{{ ticketInfo.title }}</h1>
-                <div class="meta-info">
-                    <el-tag type="success" size="large">{{ ticketInfo.type || '未分类' }}</el-tag>
-                    <span style="margin-left: 15px; color: gray;">活动日期: {{ ticketInfo.eventDate || '未记录' }}</span>
-                    <span style="margin-left: 15px; color: gray;">地点: {{ ticketInfo.venue || '未记录' }}</span>
-                </div>
-
-                <div class="rating-box">
-                    <span>我的评分：</span>
-                    <el-rate v-model="ticketInfo.rating" disabled show-score text-color="#ff9900" />
-                </div>
-
-                <el-divider />
-
-                <div class="content-box">
-                    <h3>体验笔记</h3>
-                    <p style="white-space: pre-wrap;">{{ ticketInfo.content || '暂无评价内容' }}</p>
-                </div>
-            </div>
-
-            <el-empty v-else-if="!loading" description="未找到该票根信息" />
-        </el-card>
-    </div>
+                <el-empty v-else-if="!loading" description="未找到该票根信息" />
+            </el-card>
+        </div>
+    </CommunityPage>
 </template>
 
 <script setup>
     import { ref, onMounted } from 'vue'
     import { useRoute } from 'vue-router'
+    import CommunityPage from '../components/CommunityPage.vue'
     import request from '../utils/request'
 
     const route = useRoute()
@@ -60,10 +63,7 @@
 </script>
 
 <style scoped>
-    .ticket-detail-container {
-        padding: 40px;
-        background-color: #f5f7fa;
-        min-height: 100vh;
+    .ticket-detail-page {
         max-width: 900px;
         margin: 0 auto;
     }

@@ -89,6 +89,11 @@
                             <button type="button" class="action-btn" @click="copyLink">
                                 <span class="action-icon">🔗</span> 复制链接
                             </button>
+
+                            <div v-if="isOwner" class="owner-actions">
+                                <el-button size="small" @click="goEdit">编辑分享</el-button>
+                                <el-button size="small" type="danger" plain @click="handleDelete">删除</el-button>
+                            </div>
                         </footer>
                     </article>
 
@@ -193,11 +198,12 @@
 <script setup>
     import { computed, nextTick, onMounted, ref, watch } from 'vue'
     import { useRoute, useRouter } from 'vue-router'
-    import { ElMessage } from 'element-plus'
+    import { ElMessage, ElMessageBox } from 'element-plus'
     import CommunityPage from '../components/CommunityPage.vue'
     import { formatDateTime, formatRelativeTime } from '../utils/format'
     import {
         createCommentApi,
+        deleteShareApi,
         getCommentListApi,
         getShareDetailApi,
         toggleShareFavoriteApi,
@@ -215,6 +221,12 @@
     const commentSubmitting = ref(false)
     const commentsRef = ref(null)
     const isLoggedIn = ref(Boolean(localStorage.getItem('token')))
+
+    // 编辑/删除入口只对作者本人展示
+    const isOwner = computed(() => {
+    if (!isLoggedIn.value || !share.value) return false
+    return Number(share.value.author?.id) === Number(localStorage.getItem('user_id'))
+    })
 
     const AVATAR_COLORS = ['#6c5ce7', '#00b894', '#e17055', '#0984e3', '#e84393', '#f39c12']
 
@@ -377,6 +389,38 @@
 
     const goLogin = () => {
     router.push({ path: '/login', query: { redirect: route.fullPath } })
+    }
+
+    const goEdit = () => {
+    if (share.value?.id) {
+    router.push(`/share/${share.value.id}/edit`)
+    }
+    }
+
+    const handleDelete = async () => {
+    if (!share.value) return
+
+    try {
+    await ElMessageBox.confirm('删除后这条分享和它的评论都会被移除，且无法恢复。', '删除分享', {
+    type: 'warning',
+    confirmButtonText: '确定删除',
+    cancelButtonText: '取消'
+    })
+    } catch (error) {
+    return
+    }
+
+    try {
+    const res = await deleteShareApi(share.value.id)
+    if (res.data === false) {
+    ElMessage.error('删除失败，可能没有权限')
+    return
+    }
+    ElMessage.success('分享已删除')
+    router.replace('/my/shares')
+    } catch (error) {
+    console.error('删除分享失败', error)
+    }
     }
 
     watch(
@@ -648,6 +692,13 @@
         line-height: 1;
     }
 
+    .owner-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+    }
+
     .comments-card {
         padding: 26px 30px;
         background: #fff;
@@ -817,6 +868,12 @@
         .article-image {
             width: 100%;
             height: 160px;
+        }
+
+        .owner-actions {
+            width: 100%;
+            justify-content: flex-end;
+            margin-left: 0;
         }
     }
 </style>
