@@ -44,7 +44,7 @@ import {
 } from '../mock/community'
 
 // 演示开关：后端社区接口就绪后改为 false
-export const COMMUNITY_DEMO_MODE = true
+export const COMMUNITY_DEMO_MODE = false
 
 const delay = (data, ms = 220) =>
   new Promise((resolve) => {

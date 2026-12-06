@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 
 // ==========================================
 // ⚠️ 开启此开关，即可在没有后端的情况下测试整个前端！
-const USE_MOCK = true; 
+const USE_MOCK = false; 
 // ==========================================
 
 const request = axios.create({

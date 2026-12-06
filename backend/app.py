@@ -25,6 +25,9 @@ DB_CONFIG = (
 def get_db_connection():
     return pyodbc.connect(DB_CONFIG)
 
+app.extensions['memoticket_token_serializer'] = serializer
+app.extensions['memoticket_db_connection'] = get_db_connection
+
 # ================= 1. 预设兴趣查询接口 =================
 
 @app.route('/api/interests', methods=['GET'])
@@ -150,10 +153,14 @@ from team_api import team_bp
 
 # ================= 6. 兴趣社区接口（A） =================
 from community_api import community_bp
+from user_api import user_bp
+from community_share_api import community_share_bp
 
 app.register_blueprint(ticket_bp)
 app.register_blueprint(team_bp)
 app.register_blueprint(community_bp)
+app.register_blueprint(user_bp)
+app.register_blueprint(community_share_bp)
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
