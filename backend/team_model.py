@@ -3,7 +3,8 @@
 
 class TeamActivity:
     def __init__(self, activity_id, user_id, title, description, event_date,
-                 venue, capacity, status, signup_count, create_time):
+                 venue, capacity, status, signup_count, create_time,
+                 interest_id=None, interest_name=None):
         self.activity_id = activity_id
         self.user_id = user_id
         self.title = title
@@ -14,13 +15,16 @@ class TeamActivity:
         self.status = status
         self.signup_count = signup_count
         self.create_time = create_time
+        self.interest_id = interest_id
+        self.interest_name = interest_name
 
     @classmethod
     def from_row(cls, row):
         return cls(
             row.ActivityId, row.UserId, row.Title, row.Description,
             row.EventDate, row.Venue, row.Capacity, row.Status,
-            int(row.SignupCount or 0), row.CreateTime
+            int(row.SignupCount or 0), row.CreateTime,
+            row.InterestId, row.InterestName
         )
 
     def to_dict(self):
@@ -34,5 +38,7 @@ class TeamActivity:
             "capacity": self.capacity,
             "status": self.status,
             "signupCount": self.signup_count,
-            "createTime": str(self.create_time) if self.create_time else None
+            "createTime": str(self.create_time) if self.create_time else None,
+            "interestId": self.interest_id,
+            "interestName": self.interest_name
         }

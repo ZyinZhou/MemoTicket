@@ -71,6 +71,15 @@ def parse_interest_name(data):
 def interest_error(status, message):
     return jsonify({"code": status, "msg": message}), status
 
+def column_exists(cursor, table_name, column_name):
+    # 兼容尚未执行 Beta 迁移的旧库：表或列不存在时跳过对应一致性检查
+    cursor.execute(
+        "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS "
+        "WHERE TABLE_NAME = ? AND COLUMN_NAME = ?",
+        (table_name, column_name)
+    )
+    return cursor.fetchone() is not None
+
 @ticket_bp.route('/api/interests', methods=['POST'])
 def create_interest():
     user_id = get_current_user_id()
@@ -170,6 +179,15 @@ def delete_interest(interest_id):
         cursor.execute("SELECT TOP 1 1 FROM TicketInterests WHERE InterestId = ?", (interest_id,))
         if cursor.fetchone():
             return interest_error(409, "该兴趣已被票根引用，不能删除")
+        # 体验分享与社区动态也引用兴趣；外键会阻止删除，这里提前返回 409，避免数据库异常变成 500
+        if column_exists(cursor, 'Shares', 'InterestId'):
+            cursor.execute("SELECT TOP 1 1 FROM Shares WHERE InterestId = ?", (interest_id,))
+            if cursor.fetchone():
+                return interest_error(409, "该兴趣已被体验分享引用，不能删除")
+        if column_exists(cursor, 'CommunityPosts', 'InterestId'):
+            cursor.execute("SELECT TOP 1 1 FROM CommunityPosts WHERE InterestId = ?", (interest_id,))
+            if cursor.fetchone():
+                return interest_error(409, "该兴趣已被社区动态引用，不能删除")
         cursor.execute("DELETE FROM Interests WHERE InterestId = ?", (interest_id,))
         conn.commit()
         return jsonify({"code": 200, "msg": "删除成功"}), 200

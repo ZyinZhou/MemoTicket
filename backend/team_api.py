@@ -5,11 +5,11 @@
 # 接入方式：app.py 底部已通过 app.register_blueprint(team_bp) 注册
 #
 # 对接说明：
-#   - 鉴权：创建活动需请求头携带 Authorization: Bearer <token>；列表与详情可匿名浏览
+#   - 鉴权：创建/修改/删除活动、报名、撤回、查看与审批申请需 Authorization: Bearer <token>；列表与详情可匿名浏览
 #   - 返回格式：{ "code": 200, "msg": "...", "data": {...} }，与现有接口一致
 #   - 字段口径：返回字段名与前端页面一致（id、userId、title、description、eventDate、venue、capacity、status、signupCount、createTime）
 #   - 表依赖：Users(UserId)、TeamActivities、TeamActivityApplications
-#   - 本模块提供活动的创建、列表、详情、修改、删除；报名、退出与申请审批接口属后续阶段
+#   - 本模块提供活动 CRUD、报名/退出、申请列表与审批接口
 
 import os
 
@@ -37,6 +37,16 @@ DB_CONFIG = (
 ACTIVITY_STATUS_OPEN = "招募中"
 ACTIVITY_STATUS_CLOSED = "已关闭"
 ACTIVITY_STATUSES = (ACTIVITY_STATUS_OPEN, ACTIVITY_STATUS_CLOSED)
+
+# 申请状态取值：待处理、已通过、已拒绝；仅“已通过”计入活动参与人数
+APPLICATION_STATUS_PENDING = "待处理"
+APPLICATION_STATUS_APPROVED = "已通过"
+APPLICATION_STATUS_REJECTED = "已拒绝"
+APPLICATION_STATUSES = (
+    APPLICATION_STATUS_PENDING,
+    APPLICATION_STATUS_APPROVED,
+    APPLICATION_STATUS_REJECTED,
+)
 
 def get_db_connection():
     return pyodbc.connect(DB_CONFIG)
@@ -117,41 +127,72 @@ def parse_activity_fields(data, existing=None):
     if capacity is None:
         return "人数上限必须为正整数", None
 
+    if 'interestId' in data or 'interest_id' in data:
+        raw_interest_id = data.get('interestId') if 'interestId' in data else data.get('interest_id')
+        if raw_interest_id in (None, ''):
+            interest_id = None
+        else:
+            if isinstance(raw_interest_id, bool):
+                return "兴趣编号必须为正整数", None
+            try:
+                interest_id = int(raw_interest_id)
+            except (TypeError, ValueError):
+                return "兴趣编号必须为正整数", None
+            if interest_id <= 0:
+                return "兴趣编号必须为正整数", None
+    else:
+        interest_id = existing.interest_id if existing else None
+
     return "", {
         "title": title,
         "description": description,
         "event_date": event_date,
         "venue": venue,
-        "capacity": capacity
+        "capacity": capacity,
+        "interest_id": interest_id
     }
 
-def load_activity_list(cursor):
-    # 查询全部活动并统计报名人数；有活动时间的按时间升序，同日创建时间倒序，无时间的排最后
-    # 报名人数口径：申请表全部记录；后续接入审批流后按审批状态统计
+def count_approved_applications(cursor, activity_id):
+    # 统计活动当前已通过的参与人数，用于人数上限校验
+    cursor.execute(
+        "SELECT COUNT(ApplicationId) FROM TeamActivityApplications WHERE ActivityId = ? AND Status = ?",
+        (activity_id, APPLICATION_STATUS_APPROVED)
+    )
+    return int(cursor.fetchone()[0] or 0)
+
+def load_activity_list(cursor, interest_id=None):
+    # 查询全部活动并统计参与人数；有活动时间的按时间升序，同日创建时间倒序，无时间的排最后
+    # 参与人数口径：状态为“已通过”的申请记录
     cursor.execute(
         """SELECT a.ActivityId, a.UserId, a.Title, a.Description, a.EventDate,
                   a.Venue, a.Capacity, a.Status, a.CreateTime,
-                  COUNT(ap.ApplicationId) AS SignupCount
+                  a.InterestId, i.Name AS InterestName,
+                  SUM(CASE WHEN ap.Status = N'已通过' THEN 1 ELSE 0 END) AS SignupCount
            FROM TeamActivities a
+           LEFT JOIN Interests i ON i.InterestId = a.InterestId
            LEFT JOIN TeamActivityApplications ap ON ap.ActivityId = a.ActivityId
+           WHERE (? IS NULL OR a.InterestId = ?)
            GROUP BY a.ActivityId, a.UserId, a.Title, a.Description, a.EventDate,
-                    a.Venue, a.Capacity, a.Status, a.CreateTime
+                    a.Venue, a.Capacity, a.Status, a.CreateTime, a.InterestId, i.Name
            ORDER BY CASE WHEN a.EventDate IS NULL THEN 1 ELSE 0 END,
                     a.EventDate ASC, a.CreateTime DESC, a.ActivityId DESC"""
+        , (interest_id, interest_id)
     )
     return [TeamActivity.from_row(row) for row in cursor.fetchall()]
 
 def load_activity(cursor, activity_id):
-    # 查询单个活动并统计报名人数，不存在返回 None
+    # 查询单个活动并统计参与人数，不存在返回 None
     cursor.execute(
         """SELECT a.ActivityId, a.UserId, a.Title, a.Description, a.EventDate,
                   a.Venue, a.Capacity, a.Status, a.CreateTime,
-                  COUNT(ap.ApplicationId) AS SignupCount
+                  a.InterestId, i.Name AS InterestName,
+                  SUM(CASE WHEN ap.Status = N'已通过' THEN 1 ELSE 0 END) AS SignupCount
            FROM TeamActivities a
+           LEFT JOIN Interests i ON i.InterestId = a.InterestId
            LEFT JOIN TeamActivityApplications ap ON ap.ActivityId = a.ActivityId
            WHERE a.ActivityId = ?
            GROUP BY a.ActivityId, a.UserId, a.Title, a.Description, a.EventDate,
-                    a.Venue, a.Capacity, a.Status, a.CreateTime""",
+                    a.Venue, a.Capacity, a.Status, a.CreateTime, a.InterestId, i.Name""",
         (activity_id,)
     )
     row = cursor.fetchone()
@@ -159,12 +200,14 @@ def load_activity(cursor, activity_id):
 
 def load_owned_activity(cursor, activity_id, user_id):
     # 查询活动并校验归属，返回 (活动对象, 错误响应)
-    # 活动不存在返回 404，非创建者返回 403；同时带出当前报名人数
+    # 活动不存在返回 404，非创建者返回 403；同时带出当前参与人数
     cursor.execute(
-        """SELECT ActivityId, UserId, Title, Description, EventDate,
-                  Venue, Capacity, Status, CreateTime
-           FROM TeamActivities
-           WHERE ActivityId = ?""",
+        """SELECT a.ActivityId, a.UserId, a.Title, a.Description, a.EventDate,
+                  a.Venue, a.Capacity, a.Status, a.CreateTime,
+                  a.InterestId, i.Name AS InterestName
+           FROM TeamActivities a
+           LEFT JOIN Interests i ON i.InterestId = a.InterestId
+           WHERE a.ActivityId = ?""",
         (activity_id,)
     )
     row = cursor.fetchone()
@@ -174,14 +217,15 @@ def load_owned_activity(cursor, activity_id, user_id):
         return None, (jsonify({"code": 403, "msg": "无权操作该活动"}), 403)
 
     cursor.execute(
-        "SELECT COUNT(ApplicationId) FROM TeamActivityApplications WHERE ActivityId = ?",
-        (activity_id,)
+        "SELECT COUNT(ApplicationId) FROM TeamActivityApplications WHERE ActivityId = ? AND Status = ?",
+        (activity_id, APPLICATION_STATUS_APPROVED)
     )
     signup_count = int(cursor.fetchone()[0] or 0)
 
     activity = TeamActivity(
         row.ActivityId, row.UserId, row.Title, row.Description, row.EventDate,
-        row.Venue, row.Capacity, row.Status, signup_count, row.CreateTime
+        row.Venue, row.Capacity, row.Status, signup_count, row.CreateTime,
+        row.InterestId, row.InterestName
     )
     return activity, None
 
@@ -194,7 +238,8 @@ def load_owned_activity(cursor, activity_id, user_id):
 #     "description": "缺两位推理爱好者",  // 可选，活动描述，不超过500字
 #     "event_date": "2026-11-22",        // 可选，活动时间 YYYY-MM-DD
 #     "venue": "迷之屋体验馆",            // 可选，活动地点
-#     "capacity": 4                       // 必填，人数上限，正整数
+#     "capacity": 4,                      // 必填，人数上限，正整数
+#     "interestId": 3                     // 可选，所属兴趣
 #   }
 # 返回：创建成功的活动ID与创建时间
 @team_bp.route('/api/activities', methods=['POST'])
@@ -212,13 +257,17 @@ def create_activity():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
+        if fields['interest_id'] is not None:
+            cursor.execute("SELECT 1 FROM Interests WHERE InterestId = ?", (fields['interest_id'],))
+            if not cursor.fetchone():
+                return jsonify({"code": 400, "msg": "兴趣不存在"}), 400
         cursor.execute(
             """INSERT INTO TeamActivities
-               (UserId, Title, Description, EventDate, Venue, Capacity, Status)
+               (UserId, InterestId, Title, Description, EventDate, Venue, Capacity, Status)
                OUTPUT INSERTED.ActivityId, INSERTED.CreateTime
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (user_id, fields['title'], fields['description'], fields['event_date'],
-             fields['venue'], fields['capacity'], ACTIVITY_STATUS_OPEN)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (user_id, fields['interest_id'], fields['title'], fields['description'],
+             fields['event_date'], fields['venue'], fields['capacity'], ACTIVITY_STATUS_OPEN)
         )
         row = cursor.fetchone()
         conn.commit()
@@ -237,14 +286,29 @@ def create_activity():
 
 # ================= 10. 组队活动列表接口 =================
 # 请求方式：GET /api/activities
-# 说明：可匿名浏览；返回全部活动，附带报名人数；有活动时间的按时间升序，同日创建时间倒序，无时间的排最后
+# 说明：可匿名浏览；可通过 interestId 筛选；不传时返回全部活动。
+#      有活动时间的按时间升序，同日创建时间倒序，无时间的排最后。
 @team_bp.route('/api/activities', methods=['GET'])
 def list_activities():
+    raw_interest_id = request.args.get('interestId', '').strip()
+    interest_id = None
+    if raw_interest_id:
+        try:
+            interest_id = int(raw_interest_id)
+        except ValueError:
+            return jsonify({"code": 400, "msg": "兴趣编号必须为正整数"}), 400
+        if interest_id <= 0:
+            return jsonify({"code": 400, "msg": "兴趣编号必须为正整数"}), 400
+
     conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        activities = load_activity_list(cursor)
+        if interest_id is not None:
+            cursor.execute("SELECT 1 FROM Interests WHERE InterestId = ?", (interest_id,))
+            if not cursor.fetchone():
+                return jsonify({"code": 404, "msg": "兴趣不存在"}), 404
+        activities = load_activity_list(cursor, interest_id)
         return jsonify({
             "code": 200,
             "msg": "查询成功",
@@ -258,7 +322,7 @@ def list_activities():
 
 # ================= 11. 组队活动详情接口 =================
 # 请求方式：GET /api/activities/<activity_id>
-# 说明：可匿名浏览，返回活动完整信息与当前报名人数
+# 说明：可匿名浏览，返回活动完整信息与当前参与人数；登录时额外返回 myApplicationStatus
 @team_bp.route('/api/activities/<int:activity_id>', methods=['GET'])
 def get_activity_detail(activity_id):
     conn = None
@@ -268,7 +332,16 @@ def get_activity_detail(activity_id):
         activity = load_activity(cursor, activity_id)
         if activity is None:
             return jsonify({"code": 404, "msg": "活动不存在"}), 404
-        return jsonify({"code": 200, "msg": "查询成功", "data": activity.to_dict()}), 200
+        data = activity.to_dict()
+        viewer_id = get_current_user_id()
+        if viewer_id is not None:
+            cursor.execute(
+                "SELECT Status FROM TeamActivityApplications WHERE ActivityId = ? AND UserId = ?",
+                (activity_id, viewer_id)
+            )
+            application = cursor.fetchone()
+            data['myApplicationStatus'] = application.Status if application else None
+        return jsonify({"code": 200, "msg": "查询成功", "data": data}), 200
     except Exception as e:
         return jsonify({"code": 500, "msg": str(e)}), 500
     finally:
@@ -280,7 +353,7 @@ def get_activity_detail(activity_id):
 # 请求头：Authorization: Bearer <token>，仅活动创建者可修改
 # 请求体：字段同创建接口，支持部分提交，未提交字段沿用原值
 #   status 可选，取值 招募中 / 已关闭；已关闭活动拒绝再修改
-# 规则：人数上限不得小于当前报名人数；非创建者返回 403
+# 规则：人数上限不得小于当前参与人数；非创建者返回 403
 @team_bp.route('/api/activities/<int:activity_id>', methods=['PUT'])
 def update_activity(activity_id):
     user_id = get_current_user_id()
@@ -304,7 +377,12 @@ def update_activity(activity_id):
         if error:
             return jsonify({"code": 400, "msg": error}), 400
 
-        # 人数上限下调时不得低于已报名人数，避免出现超员
+        if fields['interest_id'] is not None:
+            cursor.execute("SELECT 1 FROM Interests WHERE InterestId = ?", (fields['interest_id'],))
+            if not cursor.fetchone():
+                return jsonify({"code": 400, "msg": "兴趣不存在"}), 400
+
+        # 人数上限下调时不得低于已通过申请人数，避免出现超员
         if fields['capacity'] < activity.signup_count:
             return jsonify({
                 "code": 400,
@@ -320,10 +398,10 @@ def update_activity(activity_id):
 
         cursor.execute(
             """UPDATE TeamActivities
-               SET Title = ?, Description = ?, EventDate = ?, Venue = ?,
+               SET InterestId = ?, Title = ?, Description = ?, EventDate = ?, Venue = ?,
                    Capacity = ?, Status = ?
                WHERE ActivityId = ?""",
-            (fields['title'], fields['description'], fields['event_date'],
+            (fields['interest_id'], fields['title'], fields['description'], fields['event_date'],
              fields['venue'], fields['capacity'], new_status, activity_id)
         )
         conn.commit()
@@ -362,6 +440,213 @@ def delete_activity(activity_id):
         cursor.execute("DELETE FROM TeamActivities WHERE ActivityId = ?", (activity_id,))
         conn.commit()
         return jsonify({"code": 200, "msg": "删除成功"}), 200
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        return jsonify({"code": 500, "msg": str(e)}), 500
+    finally:
+        if conn:
+            conn.close()
+
+# ================= 14. 申请加入组队接口 =================
+# 请求方式：POST /api/activities/<activity_id>/applications
+# 请求头：Authorization: Bearer <token>
+# 规则：不能申请自己发布的活动；活动须为“招募中”；已通过人数达到上限时拒绝新申请；
+#      同一用户待处理或已通过时不能重复申请，已拒绝可重新申请
+@team_bp.route('/api/activities/<int:activity_id>/applications', methods=['POST'])
+def apply_activity(activity_id):
+    user_id = get_current_user_id()
+    if user_id is None:
+        return jsonify({"code": 401, "msg": "未登录或登录已过期"}), 401
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        activity = load_activity(cursor, activity_id)
+        if activity is None:
+            return jsonify({"code": 404, "msg": "活动不存在"}), 404
+        if activity.user_id == user_id:
+            return jsonify({"code": 400, "msg": "不能申请自己发布的活动"}), 400
+        if activity.status != ACTIVITY_STATUS_OPEN:
+            return jsonify({"code": 409, "msg": "活动已关闭，不能申请"}), 409
+
+        cursor.execute(
+            "SELECT ApplicationId, Status FROM TeamActivityApplications WHERE ActivityId = ? AND UserId = ?",
+            (activity_id, user_id)
+        )
+        application = cursor.fetchone()
+        if application:
+            if application.Status == APPLICATION_STATUS_PENDING:
+                return jsonify({"code": 409, "msg": "已提交过申请，请等待发布者处理"}), 409
+            if application.Status == APPLICATION_STATUS_APPROVED:
+                return jsonify({"code": 409, "msg": "你已加入该活动"}), 409
+
+        if count_approved_applications(cursor, activity_id) >= activity.capacity:
+            return jsonify({"code": 400, "msg": "活动人数已满"}), 400
+
+        if application:
+            # 已拒绝的申请重新提交，复用原记录以符合 (ActivityId, UserId) 唯一约束
+            application_id = application.ApplicationId
+            cursor.execute(
+                "UPDATE TeamActivityApplications SET Status = ?, CreateTime = GETDATE() WHERE ApplicationId = ?",
+                (APPLICATION_STATUS_PENDING, application_id)
+            )
+            message = "重新申请成功"
+        else:
+            cursor.execute(
+                """INSERT INTO TeamActivityApplications (ActivityId, UserId, Status)
+                   OUTPUT INSERTED.ApplicationId
+                   VALUES (?, ?, ?)""",
+                (activity_id, user_id, APPLICATION_STATUS_PENDING)
+            )
+            application_id = cursor.fetchone()[0]
+            message = "申请成功"
+
+        conn.commit()
+        return jsonify({
+            "code": 200,
+            "msg": message,
+            "data": {"id": application_id, "status": APPLICATION_STATUS_PENDING}
+        }), 200
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        return jsonify({"code": 500, "msg": str(e)}), 500
+    finally:
+        if conn:
+            conn.close()
+
+# ================= 15. 撤回申请 / 退出组队接口 =================
+# 请求方式：DELETE /api/activities/<activity_id>/applications
+# 请求头：Authorization: Bearer <token>
+# 说明：撤回自己的申请或退出已加入的活动；退出后释放名额
+@team_bp.route('/api/activities/<int:activity_id>/applications', methods=['DELETE'])
+def withdraw_application(activity_id):
+    user_id = get_current_user_id()
+    if user_id is None:
+        return jsonify({"code": 401, "msg": "未登录或登录已过期"}), 401
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        activity = load_activity(cursor, activity_id)
+        if activity is None:
+            return jsonify({"code": 404, "msg": "活动不存在"}), 404
+
+        cursor.execute(
+            "SELECT ApplicationId, Status FROM TeamActivityApplications WHERE ActivityId = ? AND UserId = ?",
+            (activity_id, user_id)
+        )
+        application = cursor.fetchone()
+        if not application:
+            return jsonify({"code": 404, "msg": "还没有申请记录"}), 404
+
+        cursor.execute(
+            "DELETE FROM TeamActivityApplications WHERE ApplicationId = ?",
+            (application.ApplicationId,)
+        )
+        conn.commit()
+        message = "已退出活动" if application.Status == APPLICATION_STATUS_APPROVED else "已撤回申请"
+        return jsonify({"code": 200, "msg": message}), 200
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        return jsonify({"code": 500, "msg": str(e)}), 500
+    finally:
+        if conn:
+            conn.close()
+
+# ================= 16. 查看活动申请列表接口 =================
+# 请求方式：GET /api/activities/<activity_id>/applications
+# 请求头：Authorization: Bearer <token>，仅活动创建者可查看
+@team_bp.route('/api/activities/<int:activity_id>/applications', methods=['GET'])
+def list_applications(activity_id):
+    user_id = get_current_user_id()
+    if user_id is None:
+        return jsonify({"code": 401, "msg": "未登录或登录已过期"}), 401
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        activity, error_response = load_owned_activity(cursor, activity_id, user_id)
+        if error_response:
+            return error_response
+
+        cursor.execute(
+            """SELECT ap.ApplicationId, ap.UserId,
+                      COALESCE(NULLIF(u.Nickname, ''), u.Username) AS ApplicantName,
+                      ap.Status, ap.CreateTime
+               FROM TeamActivityApplications ap
+               LEFT JOIN Users u ON u.UserId = ap.UserId
+               WHERE ap.ActivityId = ?
+               ORDER BY CASE WHEN ap.Status = N'待处理' THEN 0 ELSE 1 END,
+                        ap.CreateTime DESC, ap.ApplicationId DESC""",
+            (activity_id,)
+        )
+        data = [{
+            "id": row.ApplicationId,
+            "userId": row.UserId,
+            "applicantName": row.ApplicantName or "",
+            "status": row.Status,
+            "createTime": str(row.CreateTime) if row.CreateTime else None
+        } for row in cursor.fetchall()]
+        return jsonify({"code": 200, "msg": "查询成功", "data": data}), 200
+    except Exception as e:
+        return jsonify({"code": 500, "msg": str(e)}), 500
+    finally:
+        if conn:
+            conn.close()
+
+# ================= 17. 审批组队申请接口 =================
+# 请求方式：PUT /api/activities/<activity_id>/applications/<application_id>
+# 请求头：Authorization: Bearer <token>，仅活动创建者可操作
+# 请求体：{ "status": "已通过" | "已拒绝" }；仅待处理申请可审批；通过时不得超出人数上限
+@team_bp.route('/api/activities/<int:activity_id>/applications/<int:application_id>', methods=['PUT'])
+def review_application(activity_id, application_id):
+    user_id = get_current_user_id()
+    if user_id is None:
+        return jsonify({"code": 401, "msg": "未登录或登录已过期"}), 401
+
+    data = get_json_body()
+    new_status = str(data.get('status') or '').strip()
+    if new_status not in (APPLICATION_STATUS_APPROVED, APPLICATION_STATUS_REJECTED):
+        return jsonify({"code": 400, "msg": "申请状态只能为：已通过、已拒绝"}), 400
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        activity, error_response = load_owned_activity(cursor, activity_id, user_id)
+        if error_response:
+            return error_response
+
+        cursor.execute(
+            "SELECT Status FROM TeamActivityApplications WHERE ApplicationId = ? AND ActivityId = ?",
+            (application_id, activity_id)
+        )
+        application = cursor.fetchone()
+        if not application:
+            return jsonify({"code": 404, "msg": "申请不存在"}), 404
+        if application.Status != APPLICATION_STATUS_PENDING:
+            return jsonify({"code": 409, "msg": "该申请已处理，不能重复审批"}), 409
+
+        if new_status == APPLICATION_STATUS_APPROVED:
+            if count_approved_applications(cursor, activity_id) >= activity.capacity:
+                return jsonify({"code": 400, "msg": "活动人数已满，不能通过更多申请"}), 400
+
+        cursor.execute(
+            "UPDATE TeamActivityApplications SET Status = ? WHERE ApplicationId = ?",
+            (new_status, application_id)
+        )
+        conn.commit()
+        return jsonify({
+            "code": 200,
+            "msg": "审批成功",
+            "data": {"id": application_id, "status": new_status}
+        }), 200
     except Exception as e:
         if conn:
             conn.rollback()

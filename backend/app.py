@@ -1,5 +1,7 @@
+import os
 from flask import Flask
 from flask_cors import CORS
+import pyodbc
 
 app = Flask(__name__)
 CORS(app, supports_credentials=True)
@@ -8,17 +10,32 @@ CORS(app, supports_credentials=True)
 from auth_api import auth_bp
 from interest_api import interest_bp
 from share_api import share_bp
-from community_api import community_bp  # 团队原有的社区模块
-from team_api import team_bp            # 团队原有的组队模块
-from ticket_api import ticket_bp        # 团队原有的票根模块
+from community_api import community_bp  
+from team_api import team_bp            
+from ticket_api import ticket_bp        
+# 组员新增的模块（如果有的话）
+try:
+    from user_api import user_bp
+    from community_share_api import community_share_bp
+    HAS_NEW_MODULES = True
+except ImportError:
+    HAS_NEW_MODULES = False
 
-# ================= 注册蓝图，统一加上 /api 前缀 =================
+# ================= 注册蓝图 =================
+# 你自己的模块，统一加 /api 前缀
 app.register_blueprint(auth_bp, url_prefix='/api')
 app.register_blueprint(interest_bp, url_prefix='/api')
 app.register_blueprint(share_bp, url_prefix='/api')
-app.register_blueprint(community_bp, url_prefix='/api')
-app.register_blueprint(team_bp, url_prefix='/api')
-app.register_blueprint(ticket_bp, url_prefix='/api')
+
+# 团队原有的模块（因为里面路由已经写了 /api，这里不要再加前缀）
+app.register_blueprint(community_bp)
+app.register_blueprint(team_bp)
+app.register_blueprint(ticket_bp)
+
+# 注册组员新增的模块
+if HAS_NEW_MODULES:
+    app.register_blueprint(user_bp)
+    app.register_blueprint(community_share_bp)
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
