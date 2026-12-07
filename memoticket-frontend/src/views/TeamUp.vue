@@ -133,7 +133,52 @@
             </template>
 
             <template #footer>
-                <el-button @click="showDetail = false">关闭</el-button>
+                <div class="detail-footer">
+                    <el-tag
+                        v-if="myApplicationStatus"
+                        :type="applicationTagType(myApplicationStatus)"
+                        size="small"
+                        effect="light"
+                    >
+                        我的申请：{{ myApplicationStatus }}
+                    </el-tag>
+                    <div class="detail-footer-actions">
+                        <el-button @click="showDetail = false">关闭</el-button>
+                        <el-button v-if="isDetailOwner" type="primary" plain @click="openApplications">
+                            管理申请
+                        </el-button>
+                        <el-button v-else-if="!isLoggedIn" type="primary" @click="goLogin">
+                            登录后报名
+                        </el-button>
+                        <el-button v-else-if="currentDetail.status === '已关闭'" disabled>
+                            活动已关闭
+                        </el-button>
+                        <el-button
+                            v-else-if="!myApplicationStatus || myApplicationStatus === '已拒绝'"
+                            type="primary"
+                            :loading="isApplying"
+                            @click="applyCurrent"
+                        >
+                            {{ myApplicationStatus === '已拒绝' ? '重新申请' : '申请加入' }}
+                        </el-button>
+                        <el-button
+                            v-else-if="myApplicationStatus === '待处理'"
+                            :loading="isApplying"
+                            @click="withdrawCurrent"
+                        >
+                            撤回申请
+                        </el-button>
+                        <el-button
+                            v-else-if="myApplicationStatus === '已通过'"
+                            type="danger"
+                            plain
+                            :loading="isApplying"
+                            @click="withdrawCurrent"
+                        >
+                            退出组队
+                        </el-button>
+                    </div>
+                </div>
             </template>
         </el-dialog>
 
@@ -195,6 +240,49 @@
                 <el-button type="primary" :loading="isSaving" @click="submitForm">发布</el-button>
             </template>
         </el-dialog>
+
+        <!-- 管理申请 -->
+        <el-dialog v-model="showApplications" title="管理申请" width="560px">
+            <div v-if="applicationsLoading" class="applications-loading">
+                <el-skeleton :rows="4" animated />
+            </div>
+            <el-empty v-else-if="!applications.length" description="还没有人申请加入" />
+            <div v-else class="application-list">
+                <div v-for="application in applications" :key="application.id" class="application-item">
+                    <div class="application-main">
+                        <span class="application-name">
+                            {{ application.applicantName || `用户 #${application.userId}` }}
+                        </span>
+                        <el-tag :type="applicationTagType(application.status)" size="small" effect="light">
+                            {{ application.status }}
+                        </el-tag>
+                    </div>
+                    <div class="application-actions">
+                        <span class="application-time">{{ formatDateTime(application.createTime) }}</span>
+                        <template v-if="application.status === '待处理'">
+                            <el-button
+                                size="small"
+                                type="primary"
+                                :loading="reviewingId === application.id"
+                                @click="reviewApplication(application, '已通过')"
+                            >
+                                通过
+                            </el-button>
+                            <el-button
+                                size="small"
+                                :disabled="reviewingId === application.id"
+                                @click="reviewApplication(application, '已拒绝')"
+                            >
+                                拒绝
+                            </el-button>
+                        </template>
+                    </div>
+                </div>
+            </div>
+            <template #footer>
+                <el-button @click="showApplications = false">关闭</el-button>
+            </template>
+        </el-dialog>
     </CommunityPage>
 </template>
 
@@ -204,7 +292,7 @@
     import { ElMessage } from 'element-plus'
     import CommunityPage from '../components/CommunityPage.vue'
     import { getInterestListApi } from '../api/interest'
-    import { createTeamActivityApi, getTeamActivitiesApi } from '../api/team'
+    import { createTeamActivityApi, getTeamActivitiesApi, getTeamActivityDetailApi, applyTeamActivityApi, withdrawTeamActivityApi, getTeamApplicationsApi, reviewTeamApplicationApi } from '../api/team'
 
     const route = useRoute()
     const router = useRouter()
@@ -219,6 +307,13 @@
     const showPublish = ref(false)
     const isSaving = ref(false)
     const currentDetail = ref(null)
+
+    const isApplying = ref(false)
+    const myApplicationStatus = ref(null)
+    const showApplications = ref(false)
+    const applications = ref([])
+    const applicationsLoading = ref(false)
+    const reviewingId = ref(null)
 
     const emptyForm = () => ({
     title: '',
@@ -236,6 +331,13 @@
     const activeInterestName = computed(() => {
     const target = interests.value.find((item) => item.id === Number(selectedInterestId.value))
     return target ? target.name : ''
+    })
+
+    const isLoggedIn = computed(() => Boolean(localStorage.getItem('token')))
+
+    const isDetailOwner = computed(() => {
+    if (!currentDetail.value) return false
+    return String(localStorage.getItem('user_id') || '') === String(currentDetail.value.userId)
     })
 
     const fetchActivities = async () => {
@@ -279,9 +381,102 @@
     handleFilterChange()
     }
 
-    const openDetail = (activity) => {
+    const openDetail = async (activity) => {
     currentDetail.value = activity
+    myApplicationStatus.value = activity.myApplicationStatus || null
     showDetail.value = true
+    try {
+    const res = await getTeamActivityDetailApi(activity.id)
+    if (res.data) {
+    currentDetail.value = res.data
+    myApplicationStatus.value = res.data.myApplicationStatus || null
+    }
+    } catch (error) {
+    console.error('活动详情加载失败', error)
+    }
+    }
+
+    const refreshDetail = async () => {
+    if (!currentDetail.value) return
+    try {
+    const res = await getTeamActivityDetailApi(currentDetail.value.id)
+    if (res.data) {
+    currentDetail.value = res.data
+    myApplicationStatus.value = res.data.myApplicationStatus || null
+    }
+    } catch (error) {
+    console.error('活动详情加载失败', error)
+    }
+    await fetchActivities()
+    }
+
+    const goLogin = () => {
+    ElMessage.warning('登录后才能报名')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    }
+
+    const applyCurrent = async () => {
+    if (!isLoggedIn.value) {
+    goLogin()
+    return
+    }
+    isApplying.value = true
+    try {
+    await applyTeamActivityApi(currentDetail.value.id)
+    ElMessage.success('申请已提交，等待发布者处理')
+    await refreshDetail()
+    } catch (error) {
+    console.error('申请加入失败', error)
+    } finally {
+    isApplying.value = false
+    }
+    }
+
+    const withdrawCurrent = async () => {
+    isApplying.value = true
+    try {
+    const wasJoined = myApplicationStatus.value === '已通过'
+    await withdrawTeamActivityApi(currentDetail.value.id)
+    ElMessage.success(wasJoined ? '已退出组队' : '已撤回申请')
+    await refreshDetail()
+    } catch (error) {
+    console.error('撤回申请失败', error)
+    } finally {
+    isApplying.value = false
+    }
+    }
+
+    const fetchApplications = async () => {
+    if (!currentDetail.value) return
+    applicationsLoading.value = true
+    try {
+    const res = await getTeamApplicationsApi(currentDetail.value.id)
+    applications.value = res.data || []
+    } catch (error) {
+    console.error('申请列表加载失败', error)
+    applications.value = []
+    } finally {
+    applicationsLoading.value = false
+    }
+    }
+
+    const openApplications = async () => {
+    showApplications.value = true
+    await fetchApplications()
+    }
+
+    const reviewApplication = async (application, status) => {
+    reviewingId.value = application.id
+    try {
+    await reviewTeamApplicationApi(currentDetail.value.id, application.id, status)
+    ElMessage.success(status === '已通过' ? '已通过该申请' : '已拒绝该申请')
+    await fetchApplications()
+    await refreshDetail()
+    } catch (error) {
+    console.error('审批申请失败', error)
+    } finally {
+    reviewingId.value = null
+    }
     }
 
     const openPublish = () => {
@@ -354,6 +549,12 @@
     }
 
     const statusType = (status) => (status === '已关闭' ? 'info' : 'success')
+
+    const applicationTagType = (status) => {
+    if (status === '已通过') return 'success'
+    if (status === '已拒绝') return 'danger'
+    return 'warning'
+    }
 
     const interestStyle = (activity) => {
     const hue = ((Number(activity.interestId) || 1) * 47) % 360
@@ -573,6 +774,70 @@
 
     .full-width {
         width: 100%;
+    }
+
+    .detail-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .detail-footer-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-left: auto;
+    }
+
+    .detail-footer-actions :deep(.el-button + .el-button) {
+        margin-left: 0;
+    }
+
+    .applications-loading {
+        padding: 8px 0;
+    }
+
+    .application-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .application-item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        padding: 10px 12px;
+        border: 1px solid #ebeef5;
+        border-radius: 10px;
+    }
+
+    .application-main {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        color: #303133;
+    }
+
+    .application-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+    }
+
+    .application-actions :deep(.el-button + .el-button) {
+        margin-left: 0;
+    }
+
+    .application-time {
+        font-size: 12px;
+        color: #a8abb2;
     }
 
     @media (max-width: 720px) {
