@@ -300,10 +300,10 @@
 | venue | 字符串/null | 活动地点 |
 | capacity | 整数 | 人数上限 |
 | status | 字符串 | 活动状态：招募中 / 已关闭 |
-| signupCount | 整数 | 当前报名人数 |
+| signupCount | 整数 | 当前参与人数（状态为“已通过”的申请数） |
 | createTime | 字符串 | 创建时间 |
 
-*(注：`signupCount` 统计申请表全部记录；后续接入申请审批流后按审批状态统计)*
+*(注：`signupCount` 只统计审批状态为“已通过”的申请；待处理与已拒绝的申请不计入人数)*
 
 **返回成功示例：**
 
@@ -334,7 +334,8 @@
 
 * **请求方式**：GET
 * **请求路径**：`/api/activities/{id}`
-* **说明**：可匿名浏览，返回活动完整信息与当前报名人数
+* **请求头**：`Authorization: Bearer <token>` 可选
+* **说明**：可匿名浏览，返回活动完整信息与当前参与人数；携带有效 token 时额外返回当前用户的申请状态 `myApplicationStatus`（`null`／`待处理`／`已通过`／`已拒绝`）
 
 **返回成功示例：**
 
@@ -424,3 +425,129 @@
 <pre><code>{ "code": 403, "msg": "无权操作该活动" }</code></pre>
 
 <pre><code>{ "code": 404, "msg": "活动不存在" }</code></pre>
+
+---
+
+## 14. 申请加入组队
+
+* **请求方式**：POST
+* **请求路径**：`/api/activities/{id}/applications`
+* **请求头**：`Authorization: Bearer <token>`
+* **说明**：只能申请状态为“招募中”的活动；不能申请自己发布的活动；已通过人数达到人数上限时拒绝申请。首次申请状态为“待处理”；曾“已拒绝”的申请可重新提交，复用原申请记录
+
+**返回成功示例：**
+
+<pre><code>{
+  "code": 200,
+  "msg": "申请成功",
+  "data": { "id": 12, "status": "待处理" }
+}</code></pre>
+
+**返回失败示例：**
+
+<pre><code>{ "code": 400, "msg": "不能申请自己发布的活动" }</code></pre>
+
+<pre><code>{ "code": 400, "msg": "活动人数已满" }</code></pre>
+
+<pre><code>{ "code": 401, "msg": "未登录或登录已过期" }</code></pre>
+
+<pre><code>{ "code": 404, "msg": "活动不存在" }</code></pre>
+
+<pre><code>{ "code": 409, "msg": "活动已关闭，不能申请" }</code></pre>
+
+<pre><code>{ "code": 409, "msg": "已提交过申请，请等待发布者处理" }</code></pre>
+
+<pre><code>{ "code": 409, "msg": "你已加入该活动" }</code></pre>
+
+---
+
+## 15. 撤回申请 / 退出组队
+
+* **请求方式**：DELETE
+* **请求路径**：`/api/activities/{id}/applications`
+* **请求头**：`Authorization: Bearer <token>`
+* **说明**：撤回当前用户的申请或退出已加入的活动；删除申请记录，已通过者退出后释放名额
+
+**返回成功示例：**
+
+<pre><code>{ "code": 200, "msg": "已撤回申请" }</code></pre>
+
+<pre><code>{ "code": 200, "msg": "已退出活动" }</code></pre>
+
+**返回失败示例：**
+
+<pre><code>{ "code": 401, "msg": "未登录或登录已过期" }</code></pre>
+
+<pre><code>{ "code": 404, "msg": "活动不存在" }</code></pre>
+
+<pre><code>{ "code": 404, "msg": "还没有申请记录" }</code></pre>
+
+---
+
+## 16. 查看活动申请列表
+
+* **请求方式**：GET
+* **请求路径**：`/api/activities/{id}/applications`
+* **请求头**：`Authorization: Bearer <token>`（仅活动发布者可查看）
+* **说明**：返回该活动全部申请，待处理申请排在前面，其次按申请时间倒序
+
+**返回成功示例：**
+
+<pre><code>{
+  "code": 200,
+  "msg": "查询成功",
+  "data": [
+    {
+      "id": 12,
+      "userId": 7,
+      "applicantName": "阿七",
+      "status": "待处理",
+      "createTime": "2026-12-07 10:00:00"
+    }
+  ]
+}</code></pre>
+
+**返回失败示例：**
+
+<pre><code>{ "code": 401, "msg": "未登录或登录已过期" }</code></pre>
+
+<pre><code>{ "code": 403, "msg": "无权操作该活动" }</code></pre>
+
+<pre><code>{ "code": 404, "msg": "活动不存在" }</code></pre>
+
+---
+
+## 17. 审批组队申请
+
+* **请求方式**：PUT
+* **请求路径**：`/api/activities/{id}/applications/{applicationId}`
+* **请求头**：`Authorization: Bearer <token>`（仅活动发布者可操作）
+* **请求体 (JSON)**：
+
+<pre><code>{ "status": "已通过" }</code></pre>
+
+*(注：`status` 只能为 `已通过` 或 `已拒绝`；仅“待处理”申请可审批；通过时不得超出人数上限)*
+
+**返回成功示例：**
+
+<pre><code>{
+  "code": 200,
+  "msg": "审批成功",
+  "data": { "id": 12, "status": "已通过" }
+}</code></pre>
+
+**返回失败示例：**
+
+<pre><code>{ "code": 400, "msg": "申请状态只能为：已通过、已拒绝" }</code></pre>
+
+<pre><code>{ "code": 400, "msg": "活动人数已满，不能通过更多申请" }</code></pre>
+
+<pre><code>{ "code": 401, "msg": "未登录或登录已过期" }</code></pre>
+
+<pre><code>{ "code": 403, "msg": "无权操作该活动" }</code></pre>
+
+<pre><code>{ "code": 404, "msg": "活动不存在" }</code></pre>
+
+<pre><code>{ "code": 404, "msg": "申请不存在" }</code></pre>
+
+<pre><code>{ "code": 409, "msg": "该申请已处理，不能重复审批" }</code></pre>
