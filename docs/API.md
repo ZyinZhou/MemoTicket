@@ -252,10 +252,11 @@
   "description": "缺两位推理爱好者，新手友好",
   "event_date": "2026-11-22",
   "venue": "迷之屋体验馆",
-  "capacity": 4
+  "capacity": 4,
+  "interestId": 3
 }</code></pre>
 
-*(注：`title` 必填，不超过 100 字；`description` 可选，不超过 500 字；`event_date` 可选，格式 `YYYY-MM-DD`，兼容入参 `eventDate`；`venue` 可选，不超过 100 字；`capacity` 必填，正整数)*
+*(注：`title` 必填，不超过 100 字；`description` 可选，不超过 500 字；`event_date` 可选，格式 `YYYY-MM-DD`，兼容入参 `eventDate`；`venue` 可选，不超过 100 字；`capacity` 必填，正整数；`interestId` 可选，填写时必须引用已存在的兴趣。新前端发布活动时要求选择兴趣。)*
 
 **返回成功示例：**
 
@@ -282,8 +283,8 @@
 
 * **请求方式**：GET
 * **请求路径**：`/api/activities`
-* **请求参数**：无
-* **说明**：可匿名浏览；返回全部活动，附带报名人数；有活动时间的按时间升序，同日按创建时间倒序，无活动时间的排在最后
+* **请求参数**：`interestId` 可选，按兴趣编号筛选活动
+* **说明**：可匿名浏览；不传 `interestId` 返回全部活动，传入时只返回该兴趣下的活动；有活动时间的按时间升序，同日按创建时间倒序，无活动时间的排在最后
 
 **返回字段说明：**
 
@@ -291,6 +292,8 @@
 |---|---|---|
 | id | 整数 | 活动编号 |
 | userId | 整数 | 发起人 ID |
+| interestId | 整数/null | 所属兴趣编号 |
+| interestName | 字符串/null | 所属兴趣名称 |
 | title | 字符串 | 活动标题 |
 | description | 字符串/null | 活动描述 |
 | eventDate | 字符串/null | 活动时间 |
@@ -311,6 +314,8 @@
     {
       "id": 1,
       "userId": 1,
+      "interestId": 3,
+      "interestName": "剧本杀",
       "title": "周末剧本杀组队",
       "description": "缺两位推理爱好者，新手友好",
       "eventDate": "2026-11-22",
