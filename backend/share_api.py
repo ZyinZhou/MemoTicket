@@ -12,10 +12,11 @@ SHARE_TYPE_MAP = {0: "体验", 1: "推荐", 2: "避雷"}
 # 注意：这里保留了你的 SQLEXPRESS 配置，方便你本地测试
 DB_CONFIG = (
     'DRIVER={ODBC Driver 17 for SQL Server};'
-    'SERVER=localhost\\SQLEXPRESS;'
+    f'SERVER={os.environ.get("MEMOTICKET_DB_SERVER", "localhost")};'
     'DATABASE=InterestDB;'
     'UID=sa;'
-    'PWD=JohnTitor488;'
+    f'PWD={os.environ["MEMOTICKET_DB_PASSWORD"]};'
+    'TrustServerCertificate=yes;'
 )
 
 def get_db_connection():
