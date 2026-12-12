@@ -22,6 +22,9 @@ from team_model import TeamActivity
 
 team_bp = Blueprint('team', __name__)
 
+# 签名密钥，与 auth_api 登录模块保持一致；app.py 未配置 SECRET_KEY 时回退到本常量
+SECRET_KEY = 'memo_ticket_secret_key_123'
+
 # 数据库连接配置，与 app.py 保持一致
 # 说明：暂复制一份，避免模块间循环导入
 DB_CONFIG = (
@@ -58,7 +61,8 @@ def get_current_user_id():
     if not auth.startswith('Bearer '):
         return None
     token = auth[7:]
-    serializer = URLSafeTimedSerializer(current_app.config['SECRET_KEY'])
+    secret = current_app.config.get('SECRET_KEY') or SECRET_KEY
+    serializer = URLSafeTimedSerializer(secret)
     try:
         data = serializer.loads(token, max_age=86400)
         return data.get('user_id')
