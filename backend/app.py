@@ -37,5 +37,19 @@ if HAS_NEW_MODULES:
     app.register_blueprint(user_bp)
     app.register_blueprint(community_share_bp)
 
+# ================= 统一扩展：数据库连接与 Token 序列化器 =================
+# community_share_api / user_api 通过 app.extensions 复用统一的连接与 Token 序列化器。
+# 2026-12-13 联调发现：合并后此处遗漏注册，会导致 /api/community/*、/api/user/* 直接 500。
+from auth_api import DB_CONFIG, SECRET_KEY as TOKEN_SECRET_KEY, serializer
+
+
+def get_db_connection():
+    return pyodbc.connect(DB_CONFIG)
+
+
+app.config['SECRET_KEY'] = TOKEN_SECRET_KEY
+app.extensions['memoticket_token_serializer'] = serializer
+app.extensions['memoticket_db_connection'] = get_db_connection
+
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
