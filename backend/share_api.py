@@ -228,6 +228,81 @@ def get_share_detail(share_id):
     finally:
         if conn: conn.close()
 
+@share_bp.route('/shares/<int:share_id>', methods=['PUT'])
+@token_required
+def update_share(user_id, share_id):
+    data = request.get_json() or {}
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT UserId, Title, Content, InterestId, ShareType FROM Shares WHERE ShareId = ? AND IsDeleted = 0",
+            (share_id,)
+        )
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({"code": 404, "msg": "分享不存在或已删除"}), 404
+        if row.UserId != user_id:
+            return jsonify({"code": 403, "msg": "无权修改该分享"}), 403
+
+        title = data['title'] if 'title' in data else row.Title
+        content = data['content'] if 'content' in data else row.Content
+        share_type = data['share_type'] if 'share_type' in data else row.ShareType
+        interest_id = data['interest_id'] if 'interest_id' in data else row.InterestId
+        rating = data.get('rating')
+
+        title = (title or '').strip() if isinstance(title, str) else ''
+        content = (content or '').strip() if isinstance(content, str) else ''
+        if not title or not content:
+            return jsonify({"code": 400, "msg": "标题和内容不能为空"}), 400
+        if len(title) > 100:
+            return jsonify({"code": 400, "msg": "标题不能超过100字"}), 400
+        if share_type not in (0, 1, 2):
+            return jsonify({"code": 400, "msg": "share_type 只能是 0/1/2"}), 400
+
+        if interest_id:
+            cursor.execute("SELECT 1 FROM Interests WHERE InterestId = ?", (interest_id,))
+            if not cursor.fetchone():
+                return jsonify({"code": 400, "msg": "兴趣不存在"}), 400
+
+        if share_type in (1, 2):
+            if rating is not None:
+                ok, msg = validate_rating(share_type, rating)
+                if not ok:
+                    return jsonify({"code": 400, "msg": msg}), 400
+            else:
+                cursor.execute("SELECT 1 FROM ShareRatings WHERE ShareId = ?", (share_id,))
+                has_rating = cursor.fetchone() is not None
+                if not has_rating or 'share_type' in data:
+                    return jsonify({"code": 400, "msg": "推荐/避雷必须填写目标名称(target_name)"}), 400
+
+        cursor.execute(
+            "UPDATE Shares SET Title = ?, Content = ?, InterestId = ?, ShareType = ? WHERE ShareId = ?",
+            (title, content, interest_id, share_type, share_id)
+        )
+        if share_type == 0:
+            cursor.execute("DELETE FROM ShareRatings WHERE ShareId = ?", (share_id,))
+        elif rating is not None:
+            cursor.execute("SELECT 1 FROM ShareRatings WHERE ShareId = ?", (share_id,))
+            if cursor.fetchone():
+                cursor.execute(
+                    "UPDATE ShareRatings SET TargetName = ?, Score = ? WHERE ShareId = ?",
+                    (rating['target_name'], rating.get('score'), share_id)
+                )
+            else:
+                cursor.execute(
+                    "INSERT INTO ShareRatings (ShareId, TargetName, Score) VALUES (?, ?, ?)",
+                    (share_id, rating['target_name'], rating.get('score'))
+                )
+        conn.commit()
+        return jsonify({"code": 200, "msg": "修改成功", "share_id": share_id}), 200
+    except Exception as e:
+        if conn: conn.rollback()
+        return jsonify({"code": 500, "msg": str(e)}), 500
+    finally:
+        if conn: conn.close()
+
 @share_bp.route('/shares/<int:share_id>', methods=['DELETE'])
 @token_required
 def delete_share(user_id, share_id):
@@ -235,9 +310,13 @@ def delete_share(user_id, share_id):
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("UPDATE Shares SET IsDeleted = 1 WHERE ShareId = ? AND UserId = ?", (share_id, user_id))
-        if cursor.rowcount == 0:
-            return jsonify({"code": 403, "msg": "无权删除或分享不存在"}), 403
+        cursor.execute("SELECT UserId FROM Shares WHERE ShareId = ? AND IsDeleted = 0", (share_id,))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({"code": 404, "msg": "分享不存在或已删除"}), 404
+        if row.UserId != user_id:
+            return jsonify({"code": 403, "msg": "无权删除该分享"}), 403
+        cursor.execute("UPDATE Shares SET IsDeleted = 1 WHERE ShareId = ?", (share_id,))
         conn.commit()
         return jsonify({"code": 200, "msg": "删除成功"}), 200
     except Exception as e:

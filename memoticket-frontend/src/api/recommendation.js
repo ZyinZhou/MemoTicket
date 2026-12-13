@@ -3,7 +3,7 @@ import request from '../utils/request'
 // ============================================================
 // 推荐 / 避雷 API（后端 backend/share_api.py）
 // ------------------------------------------------------------
-// 统一约定（详见 docs/Beta第4周接口联调与验收记录.md）：
+// 统一约定（详见 backend/api.md 第 4 节）：
 //   GET  /api/shares/types                分享类型字典（0 体验 / 1 推荐 / 2 避雷）
 //   GET  /api/shares                      列表，参数 share_type、interest_id、page、page_size
 //   GET  /api/shares/:id                  详情
