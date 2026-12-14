@@ -12,6 +12,23 @@
         <div class="tabs">
             <button :class="{ active: currentTab === 1 }" @click="switchTab(1)">👍 推荐</button>
             <button :class="{ active: currentTab === 2 }" @click="switchTab(2)">👎 避雷</button>
+
+            <!-- 新增：按兴趣筛选 -->
+            <el-select
+                v-model="selectedInterestId"
+                clearable
+                placeholder="按兴趣筛选"
+                class="interest-filter"
+                @change="handleFilterChange"
+            >
+                <el-option
+                    v-for="interest in interests"
+                    :key="interest.id"
+                    :label="interest.name"
+                    :value="interest.id"
+                />
+            </el-select>
+
             <span class="tab-count">共 <strong>{{ total }}</strong> 条</span>
         </div>
 
@@ -206,6 +223,7 @@ const isDeleting = ref(false)
 const errorMessage = ref('')
 const listData = ref([])
 const interests = ref([])
+const selectedInterestId = ref('')
 const total = ref(0)
 const page = ref(1)
 const pageSize = 10
@@ -236,6 +254,7 @@ const fetchList = async () => {
     try {
         const res = await getRecommendationListApi({
             share_type: currentTab.value,
+            interest_id: selectedInterestId.value || undefined,
             page: page.value,
             page_size: pageSize
         })
@@ -265,6 +284,11 @@ const fetchInterests = async () => {
 const switchTab = (tab) => {
     if (currentTab.value === tab) return
     currentTab.value = tab
+    page.value = 1
+    fetchList()
+}
+
+const handleFilterChange = () => {
     page.value = 1
     fetchList()
 }
@@ -385,6 +409,7 @@ onMounted(() => {
 .tabs {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
     margin-bottom: 20px;
 }
@@ -410,10 +435,15 @@ onMounted(() => {
     color: #fff;
 }
 
-.tab-count {
+.interest-filter {
+    width: 180px;
     margin-left: auto;
+}
+
+.tab-count {
     color: #909399;
     font-size: 13px;
+    white-space: nowrap;
 }
 
 .tab-count strong {
@@ -542,6 +572,10 @@ onMounted(() => {
     .page-head {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .interest-filter {
+        margin-left: 0;
     }
 }
 </style>
