@@ -11,6 +11,15 @@ GO
 IF COL_LENGTH(N'dbo.Users', N'Bio') IS NULL
     ALTER TABLE dbo.Users ADD Bio NVARCHAR(500) NULL;
 GO
+-- 兼容修正：早期版本建的 Bio 只有 NVARCHAR(200)，接口按 500 字校验，统一放宽到 500
+IF EXISTS (
+    SELECT 1 FROM sys.columns c
+    WHERE c.object_id = OBJECT_ID(N'dbo.Users')
+      AND c.name = N'Bio'
+      AND c.max_length <> 1000
+)
+    ALTER TABLE dbo.Users ALTER COLUMN Bio NVARCHAR(500) NULL;
+GO
 IF COL_LENGTH(N'dbo.Users', N'UpdatedAt') IS NULL
     ALTER TABLE dbo.Users ADD UpdatedAt DATETIME NULL CONSTRAINT DF_Users_UpdatedAt DEFAULT GETDATE();
 GO
@@ -25,11 +34,19 @@ WHERE TokenNonce IS NULL;
 GO
 
 -- 2. 兴趣表字段：保留旧字段兼容，不覆盖 IsCustom / CreatedAt。
-IF COL_LENGTH(N'dbo.Interests', N'IsPreset') IS NULL
-    ALTER TABLE dbo.Interests ADD IsPreset BIT NOT NULL CONSTRAINT DF_Interests_IsPreset DEFAULT (1);
-GO
+-- 先补 CreatedBy，后面的 IsPreset 回填需要用它区分内置兴趣与用户自建兴趣。
 IF COL_LENGTH(N'dbo.Interests', N'CreatedBy') IS NULL
     ALTER TABLE dbo.Interests ADD CreatedBy INT NULL;
+GO
+
+-- IsPreset：新插入的兴趣默认按“非预设”处理，避免用户自建兴趣被当成内置兴趣展示。
+IF COL_LENGTH(N'dbo.Interests', N'IsPreset') IS NULL
+    ALTER TABLE dbo.Interests ADD IsPreset BIT NOT NULL CONSTRAINT DF_Interests_IsPreset DEFAULT (0);
+GO
+
+-- 迁移前已存在的兴趣没有创建人，视为内置预设兴趣，回填为 1。
+-- 单独批次执行：同一批次内新增的列不能在编译期被引用。
+UPDATE dbo.Interests SET IsPreset = 1 WHERE CreatedBy IS NULL AND IsPreset = 0;
 GO
 
 -- 3. 分享表：若已存在则保留数据，仅补齐缺失列。
@@ -102,6 +119,27 @@ IF OBJECT_ID(N'dbo.Tickets', N'U') IS NOT NULL
 BEGIN
     ALTER TABLE dbo.Shares ADD CONSTRAINT FK_Shares_Tickets
         FOREIGN KEY (TicketId) REFERENCES dbo.Tickets(TicketId) ON DELETE SET NULL;
+END;
+GO
+
+-- 兼容修正：早期版本建 Shares 时 ShareType / CreatedAt / IsDeleted 允许为空，
+-- 统一回填后改为非空，避免分享列表按时间排序时出现空值行。
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Shares') AND name = N'ShareType' AND is_nullable = 1)
+BEGIN
+    UPDATE dbo.Shares SET ShareType = 0 WHERE ShareType IS NULL;
+    ALTER TABLE dbo.Shares ALTER COLUMN ShareType TINYINT NOT NULL;
+END;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Shares') AND name = N'CreatedAt' AND is_nullable = 1)
+BEGIN
+    UPDATE dbo.Shares SET CreatedAt = GETDATE() WHERE CreatedAt IS NULL;
+    ALTER TABLE dbo.Shares ALTER COLUMN CreatedAt DATETIME NOT NULL;
+END;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Shares') AND name = N'IsDeleted' AND is_nullable = 1)
+BEGIN
+    UPDATE dbo.Shares SET IsDeleted = 0 WHERE IsDeleted IS NULL;
+    ALTER TABLE dbo.Shares ALTER COLUMN IsDeleted BIT NOT NULL;
 END;
 GO
 
