@@ -37,6 +37,7 @@
 
                         <div class="article-body">
                             <p v-for="(paragraph, index) in paragraphs" :key="index">{{ paragraph }}</p>
+                            <p v-if="!paragraphs.length" class="article-empty-text">暂无正文内容</p>
                         </div>
 
                         <div v-if="share.images && share.images.length" class="article-images">
@@ -70,7 +71,13 @@
                         </div>
 
                         <footer class="article-actions">
-                            <button type="button" class="action-btn like" :class="{ active: share.liked }" @click="handleLike">
+                            <button
+                                type="button"
+                                class="action-btn like"
+                                :class="{ active: share.liked }"
+                                :disabled="likeSubmitting"
+                                @click="handleLike"
+                            >
                                 <span class="action-icon">{{ share.liked ? '♥' : '♡' }}</span>
                                 {{ share.liked ? '已赞' : '点赞' }} {{ share.likeCount || 0 }}
                             </button>
@@ -78,6 +85,7 @@
                                 type="button"
                                 class="action-btn favorite"
                                 :class="{ active: share.favorited }"
+                                :disabled="favoriteSubmitting"
                                 @click="handleFavorite"
                             >
                                 <span class="action-icon">🔖</span>
@@ -133,6 +141,11 @@
                             <el-skeleton :rows="3" animated />
                         </div>
 
+                        <div v-else-if="commentsError" class="comment-error-box">
+                            <span>{{ commentsError }}</span>
+                            <el-button link type="primary" @click="loadComments(route.params.id)">重新加载</el-button>
+                        </div>
+
                         <div v-else-if="comments.length" class="comment-list">
                             <div v-for="comment in comments" :key="comment.id" class="comment-item">
                                 <div class="comment-avatar" :style="{ background: commentColor(comment) }">
@@ -151,6 +164,13 @@
                         <el-empty v-else description="还没有评论，来说说你的看法" :image-size="70" />
                     </section>
                 </template>
+
+                <div v-else-if="detailError" class="empty-box">
+                    <el-empty :description="detailError">
+                        <el-button type="primary" @click="loadDetail">重新加载</el-button>
+                        <el-button @click="router.push('/community/feed')">回到社区动态</el-button>
+                    </el-empty>
+                </div>
 
                 <div v-else class="empty-box">
                     <el-empty description="这篇分享不存在，可能已被删除">
@@ -215,10 +235,14 @@
 
     const loading = ref(false)
     const share = ref(null)
+    const detailError = ref('')
     const comments = ref([])
     const commentsLoading = ref(false)
+    const commentsError = ref('')
     const commentDraft = ref('')
     const commentSubmitting = ref(false)
+    const likeSubmitting = ref(false)
+    const favoriteSubmitting = ref(false)
     const commentsRef = ref(null)
     const isLoggedIn = ref(Boolean(localStorage.getItem('token')))
 
@@ -269,13 +293,16 @@
     const loadDetail = async () => {
     const id = route.params.id
     loading.value = true
+    detailError.value = ''
     share.value = null
     comments.value = []
+    commentsError.value = ''
     try {
     const res = await getShareDetailApi(id)
     share.value = res.data || null
     } catch (error) {
     console.error('分享详情加载失败', error)
+    detailError.value = '分享加载失败，请检查网络后重试'
     share.value = null
     } finally {
     loading.value = false
@@ -288,12 +315,14 @@
 
     const loadComments = async (id) => {
     commentsLoading.value = true
+    commentsError.value = ''
     try {
     const res = await getCommentListApi(id)
     comments.value = res.data || []
     comments.value.sort((a, b) => String(a.createTime).localeCompare(String(b.createTime)))
     } catch (error) {
     console.error('评论加载失败', error)
+    commentsError.value = '评论加载失败，请稍后重试'
     comments.value = []
     } finally {
     commentsLoading.value = false
@@ -309,7 +338,8 @@
     }
 
     const handleLike = async () => {
-    if (!requireLogin() || !share.value) return
+    if (!requireLogin() || !share.value || likeSubmitting.value) return
+    likeSubmitting.value = true
     try {
     const res = await toggleShareLikeApi(share.value.id)
     if (res.data) {
@@ -318,11 +348,14 @@
     }
     } catch (error) {
     console.error('点赞失败', error)
+    } finally {
+    likeSubmitting.value = false
     }
     }
 
     const handleFavorite = async () => {
-    if (!requireLogin() || !share.value) return
+    if (!requireLogin() || !share.value || favoriteSubmitting.value) return
+    favoriteSubmitting.value = true
     try {
     const res = await toggleShareFavoriteApi(share.value.id)
     if (res.data) {
@@ -332,6 +365,8 @@
     }
     } catch (error) {
     console.error('收藏失败', error)
+    } finally {
+    favoriteSubmitting.value = false
     }
     }
 
@@ -348,12 +383,14 @@
     commentSubmitting.value = true
     try {
     const res = await createCommentApi(share.value.id, content)
-    if (res.data) {
+    if (!res.data) {
+    ElMessage.error('评论发布失败，请稍后重试')
+    return
+    }
     comments.value.push(res.data)
     share.value.commentCount = (share.value.commentCount || 0) + 1
     commentDraft.value = ''
     ElMessage.success('评论已发布')
-    }
     } catch (error) {
     console.error('评论失败', error)
     } finally {
@@ -571,6 +608,11 @@
         margin-bottom: 0;
     }
 
+    .article-empty-text {
+        color: #a8abb2;
+        font-style: italic;
+    }
+
     .article-images {
         display: flex;
         flex-wrap: wrap;
@@ -675,6 +717,12 @@
         border-color: #d9ecff;
     }
 
+    .action-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+
     .action-btn.active.like {
         color: #f56c6c;
         background: #fef0f0;
@@ -739,6 +787,19 @@
 
     .comment-loading {
         margin-top: 18px;
+    }
+
+    .comment-error-box {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 18px;
+        padding: 18px 12px;
+        font-size: 13px;
+        color: #909399;
+        background: #f7f9fc;
+        border-radius: 10px;
     }
 
     .comment-list {

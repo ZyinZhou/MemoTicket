@@ -74,7 +74,7 @@
 
                     <el-skeleton v-if="loading" :rows="3" animated />
 
-                    <div v-else class="interest-grid">
+                    <div v-else-if="interests.length" class="interest-grid">
                         <router-link
                             v-for="interest in interests"
                             :key="interest.id"
@@ -87,6 +87,7 @@
                             <span class="interest-count">{{ interest.shareCount || 0 }} 篇分享</span>
                         </router-link>
                     </div>
+                    <el-empty v-else description="暂无可选兴趣分类" :image-size="70" />
                 </section>
 
                 <!-- 热门分享 -->
@@ -220,7 +221,7 @@
     const res = await toggleShareLikeApi(share.id)
     const updated = res.data
     if (!updated) return
-    const target = hotShares.value.find((item) => item.id === updated.id)
+    const target = hotShares.value.find((item) => item.id === (updated.id ?? share.id))
     if (target) {
     target.liked = updated.liked
     target.likeCount = updated.likeCount

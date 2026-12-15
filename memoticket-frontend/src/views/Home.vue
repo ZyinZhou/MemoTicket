@@ -7,8 +7,6 @@
         <router-link to="/">首页</router-link>
         <router-link to="/community">兴趣社区</router-link>
         <router-link to="/community/feed">社区动态</router-link>
-        <router-link to="/recommendation">推荐避雷</router-link>
-        <router-link to="/teams">组队活动</router-link>
         <router-link v-if="isLoggedIn" to="/tickets">我的票夹</router-link>
         <router-link v-if="isLoggedIn" to="/profile">个人主页</router-link>
       </nav>
@@ -37,16 +35,6 @@
         <router-link class="entry-card" to="/community/feed">
           <h2>社区动态</h2>
           <p>按兴趣筛选最新的体验分享。</p>
-        </router-link>
-
-        <router-link class="entry-card" to="/recommendation">
-          <h2>推荐避雷</h2>
-          <p>看看大家推荐的宝藏，也避开踩过的坑。</p>
-        </router-link>
-
-        <router-link class="entry-card" to="/teams">
-          <h2>组队活动</h2>
-          <p>按兴趣寻找伙伴，一起参加活动。</p>
         </router-link>
 
         <router-link class="entry-card" to="/share/create">

@@ -100,7 +100,7 @@
 </template>
 
 <script setup>
-    import { computed, onMounted, reactive, ref } from 'vue'
+    import { computed, onMounted, reactive, ref, watch } from 'vue'
     import { useRoute, useRouter } from 'vue-router'
     import { ElMessage } from 'element-plus'
     import CommunityPage from '../components/CommunityPage.vue'
@@ -147,7 +147,10 @@
     router.replace({ path: '/community/feed', query })
     }
 
+    let feedRequestSeq = 0
+
     const fetchFeed = async () => {
+    const requestSeq = ++feedRequestSeq
     loading.value = true
     errorMessage.value = ''
     try {
@@ -158,16 +161,21 @@
     page: page.value,
     pageSize
     })
+    // 快速切换筛选时丢弃过期响应，避免旧数据覆盖新结果
+    if (requestSeq !== feedRequestSeq) return
     const data = res.data || {}
     list.value = data.list || []
     total.value = data.total || 0
     } catch (error) {
+    if (requestSeq !== feedRequestSeq) return
     console.error('动态列表加载失败', error)
     errorMessage.value = '动态列表加载失败，请检查后端服务后重试。'
     list.value = []
     total.value = 0
     } finally {
+    if (requestSeq === feedRequestSeq) {
     loading.value = false
+    }
     }
     }
 
@@ -216,7 +224,7 @@
     const res = await toggleShareLikeApi(share.id)
     const updated = res.data
     if (!updated) return
-    const target = list.value.find((item) => item.id === updated.id)
+    const target = list.value.find((item) => item.id === (updated.id ?? share.id))
     if (target) {
     target.liked = updated.liked
     target.likeCount = updated.likeCount
@@ -227,6 +235,29 @@
     }
 
     const goPublish = () => router.push('/share/create')
+
+    // 同页内通过链接改 query（如「看看最热的帖子」）时重新加载
+    watch(
+    () => route.query,
+    (query) => {
+    const nextInterest = query.interest ? Number(query.interest) : ''
+    const nextSort = query.sort === 'hot' ? 'hot' : 'latest'
+    const nextKeyword = String(query.keyword || '')
+    if (
+    nextInterest === filters.interestId &&
+    nextSort === filters.sort &&
+    nextKeyword === filters.keyword
+    ) {
+    return
+    }
+    filters.interestId = nextInterest
+    filters.sort = nextSort
+    filters.keyword = nextKeyword
+    keywordInput.value = nextKeyword
+    page.value = 1
+    fetchFeed()
+    }
+    )
 
     onMounted(async () => {
     // 支持从首页兴趣卡片带参进入：/community/feed?interest=4&sort=hot

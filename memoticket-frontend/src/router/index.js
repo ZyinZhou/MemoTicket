@@ -21,19 +21,6 @@ const routes = [
     component: () => import('../views/CommunityFeed.vue'),
     meta: { title: '社区动态' }
   },
-  {
-    path: '/teams',
-    name: 'TeamUp',
-    component: () => import('../views/TeamUp.vue'),
-    meta: { title: '组队活动' }
-  },
-  // 推荐与避雷
-  {
-    path: '/recommendation',
-    name: 'Recommendation',
-    component: () => import('../views/Recommendation.vue'),
-    meta: { title: '推荐与避雷' }
-  },
   // 体验分享发布（需登录）
   {
     path: '/share/create',

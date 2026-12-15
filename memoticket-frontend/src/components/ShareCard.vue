@@ -14,15 +14,15 @@
         <h3 class="sc-title">{{ share.title }}</h3>
         <p class="sc-excerpt">{{ excerpt }}</p>
 
-        <div v-if="share.images && share.images.length" class="sc-images">
+        <div v-if="images.length" class="sc-images">
             <el-image
-                v-for="(image, index) in share.images.slice(0, 3)"
+                v-for="(image, index) in images.slice(0, 3)"
                 :key="index"
                 :src="image"
                 fit="cover"
                 class="sc-image"
                 preview-teleported
-                :preview-src-list="share.images"
+                :preview-src-list="images"
                 :initial-index="index"
                 @click.stop
             />
@@ -96,6 +96,10 @@
     const timeText = computed(() => formatRelativeTime(props.share.createTime))
 
     const excerpt = computed(() => toExcerpt(props.share.content, 110))
+
+    const images = computed(() =>
+    Array.isArray(props.share.images) ? props.share.images.filter(Boolean) : []
+    )
 
     const scoreText = computed(() => {
     const rating = Number(props.share.rating) || 0

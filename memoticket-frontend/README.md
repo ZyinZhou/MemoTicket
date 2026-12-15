@@ -52,15 +52,17 @@ src/utils/format.js                相对时间与摘要格式化
 
 ### 后端接口约定
 
-演示模式封装了以下接口，返回结构统一为 `{ code: 200, msg, data }`：
+演示模式封装了以下接口，返回结构统一为 `{ code: 200, msg, data }`。
+**写入与查询参数使用下划线命名**，与已有票根接口的 `event_date` 保持一致；
+读取响应兼容下划线与驼峰两种命名，均在 `src/api/community.js` 中归一化为页面使用的驼峰结构。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/community/overview` | 首页聚合：`{ stats, interests, hot }` |
-| GET | `/api/community/feed` | 动态列表，参数 `interestId`、`sort=latest｜hot`、`keyword`、`page`、`pageSize`，返回 `{ list, total, page, pageSize }` |
+| GET | `/api/community/feed` | 动态列表，参数 `interest_id`、`sort=latest｜hot`、`keyword`、`page`、`page_size`，返回 `{ list, total, page, page_size }` |
 | GET | `/api/community/shares/:id` | 分享详情 |
-| GET | `/api/community/shares/mine` | 我的分享列表，参数 `page`、`pageSize`，返回 `{ list, total, page, pageSize }`（按登录用户过滤） |
-| POST | `/api/community/shares` | 发布分享：`{ title, content, interestId, ticketId, rating, tags, images }` |
+| GET | `/api/community/shares/mine` | 我的分享列表，参数 `page`、`page_size`，返回 `{ list, total, page, page_size }`（按登录用户过滤） |
+| POST | `/api/community/shares` | 发布分享：`{ title, content, rating, interest_id, ticket_id, tags, images }` |
 | PUT | `/api/community/shares/:id` | 修改分享，请求体同上；服务端需校验作者身份 |
 | DELETE | `/api/community/shares/:id` | 删除分享；服务端需校验作者身份 |
 | POST | `/api/community/shares/:id/like` | 点赞 / 取消点赞 |
@@ -68,9 +70,10 @@ src/utils/format.js                相对时间与摘要格式化
 | GET | `/api/community/shares/:id/comments` | 评论列表 |
 | POST | `/api/community/shares/:id/comments` | 发表评论：`{ content }` |
 
-动态对象字段：`id`、`title`、`content`、`author{id,nickname,color}`、`interestId`、`interestName`、
-`rating`、`tags`、`images`、`ticket{id,title,type,eventDate,venue}`、`likeCount`、`favoriteCount`、
-`commentCount`、`liked`、`favorited`、`createTime`。
+动态对象读取兼容字段：`id / share_id`、`title`、`content`、`author{id/nickname/color}`
+（也兼容 `user{user_id/username}`）、`interest_id`、`interest_name`、`rating`、`tags`、`images`、
+`ticket{ticket_id,title,type,event_date,venue}`、`like_count`、`favorite_count`、`comment_count`、
+`is_liked`、`is_favorited`、`create_time`。页面内部统一使用驼峰字段。
 
 ### 分享的发布与管理
 

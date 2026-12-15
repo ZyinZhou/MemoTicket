@@ -8,10 +8,29 @@
             <p>{{ isEdit ? '修改后会立即更新到社区动态，点赞、评论和发布时间保持不变。' : '记录真实的感受：好在哪里、踩了什么坑、值不值得推荐。' }}</p>
         </div>
 
+        <el-alert
+            v-if="optionsError"
+            class="inline-error"
+            type="warning"
+            show-icon
+            :closable="false"
+            :title="optionsError"
+        >
+            <el-button link type="primary" @click="loadOptions">重新加载选项</el-button>
+        </el-alert>
+
         <div class="create-layout">
             <!-- 表单 -->
-            <el-card class="form-card" shadow="never" v-loading="loadingShare">
+            <el-card class="form-card" shadow="never" v-loading="loadingShare || optionsLoading">
+                <div v-if="editError" class="edit-error-box">
+                    <el-empty :description="editError" :image-size="90">
+                        <el-button type="primary" @click="loadExisting">重新加载</el-button>
+                        <el-button @click="router.push('/my/shares')">返回我的分享</el-button>
+                    </el-empty>
+                </div>
+
                 <el-form
+                    v-else
                     ref="formRef"
                     :model="form"
                     :rules="rules"
@@ -29,7 +48,12 @@
 
                     <div class="form-row">
                         <el-form-item label="所属兴趣" prop="interestId" class="form-col">
-                            <el-select v-model="form.interestId" placeholder="选择兴趣分类" style="width: 100%">
+                            <el-select
+                                v-model="form.interestId"
+                                placeholder="选择兴趣分类"
+                                style="width: 100%"
+                                :loading="optionsLoading"
+                            >
                                 <el-option
                                     v-for="interest in interests"
                                     :key="interest.id"
@@ -39,6 +63,9 @@
                                     <span>{{ interest.icon || '🌟' }} {{ interest.name }}</span>
                                 </el-option>
                             </el-select>
+                            <p v-if="optionsLoaded && !optionsLoading && !interests.length && !optionsError" class="field-hint">
+                                暂无可选兴趣分类，请稍后重试
+                            </p>
                         </el-form-item>
 
                         <el-form-item label="关联我的票根（可选）" class="form-col">
@@ -47,6 +74,7 @@
                                 placeholder="从我的票夹中选择"
                                 clearable
                                 style="width: 100%"
+                                :loading="optionsLoading"
                                 @change="handleTicketChange"
                             >
                                 <el-option
@@ -56,7 +84,7 @@
                                     :value="ticket.id"
                                 />
                             </el-select>
-                            <p v-if="optionsLoaded && !tickets.length" class="field-hint">
+                            <p v-if="optionsLoaded && !optionsLoading && !tickets.length" class="field-hint">
                                 我的票夹还是空的，<router-link to="/ticket/edit">先记录一张票根</router-link>
                             </p>
                         </el-form-item>
@@ -166,6 +194,9 @@
     const formRef = ref(null)
     const submitting = ref(false)
     const loadingShare = ref(false)
+    const optionsLoading = ref(false)
+    const optionsError = ref('')
+    const editError = ref('')
     const optionsLoaded = ref(false)
     const interests = ref([])
     const tickets = ref([])
@@ -235,18 +266,46 @@
     createTime: editingCreateTime.value || new Date().toISOString()
     }))
 
+    // 选项分开加载：一个失败不影响另一个可用
     const loadOptions = async () => {
+    optionsLoading.value = true
+    optionsError.value = ''
+    const previousTicket = tickets.value.find(
+    (item) => Number(item.id) === Number(form.ticketId)
+    )
     try {
-    const [interestRes, ticketRes] = await Promise.all([
+    const [interestResult, ticketResult] = await Promise.allSettled([
     getCommunityInterestsApi(),
     getShareableTicketsApi()
     ])
-    interests.value = interestRes.data || []
-    tickets.value = ticketRes.data || []
-    } catch (error) {
-    console.error('发布页选项加载失败', error)
-    ElMessage.warning('兴趣或票根数据加载失败，仍可手动填写内容')
+    const failed = []
+
+    if (interestResult.status === 'fulfilled') {
+    interests.value = interestResult.value.data || []
+    } else {
+    interests.value = []
+    failed.push('兴趣分类')
+    console.error('兴趣分类加载失败', interestResult.reason)
+    }
+
+    if (ticketResult.status === 'fulfilled') {
+    tickets.value = ticketResult.value.data || []
+    } else {
+    tickets.value = []
+    failed.push('我的票根')
+    console.error('票根加载失败', ticketResult.reason)
+    }
+
+    // 重新加载选项时保留当前已选中票根的回显（可能已不在票夹里）
+    if (previousTicket && !tickets.value.some((item) => Number(item.id) === Number(previousTicket.id))) {
+    tickets.value.unshift(previousTicket)
+    }
+
+    if (failed.length) {
+    optionsError.value = `${failed.join('、')}加载失败，可点击重试；其余内容仍可正常填写`
+    }
     } finally {
+    optionsLoading.value = false
     optionsLoaded.value = true
     }
     }
@@ -254,12 +313,12 @@
     // 编辑模式：校验作者身份并回填表单
     const loadExisting = async () => {
     loadingShare.value = true
+    editError.value = ''
     try {
     const res = await getShareDetailApi(editId.value)
     const data = res.data
     if (!data) {
-    ElMessage.error('分享不存在或已被删除')
-    router.replace('/my/shares')
+    editError.value = '该分享不存在或已被删除'
     return
     }
     if (Number(data.author?.id) !== Number(localStorage.getItem('user_id'))) {
@@ -285,8 +344,7 @@
     editingCreateTime.value = data.createTime || ''
     } catch (error) {
     console.error('分享加载失败', error)
-    ElMessage.error('分享加载失败，请稍后重试')
-    router.replace('/my/shares')
+    editError.value = '分享加载失败，请稍后重试'
     } finally {
     loadingShare.value = false
     }
@@ -412,6 +470,7 @@
     form.ticketId = ''
     imageInput.value = ''
     editingCreateTime.value = ''
+    editError.value = ''
     }
 
     const goBack = () => {
@@ -421,6 +480,16 @@
     router.push('/community/feed')
     }
     }
+
+    // 从票夹/其他入口带 ticketId 跳转时，参数变化也能重新带入
+    watch(
+    () => route.query.ticketId,
+    (value) => {
+    if (value && !isEdit.value) {
+    applyTicketFromQuery()
+    }
+    }
+    )
 
     // 同一组件在「发布」与「编辑」路由间切换时重新初始化
     watch(
@@ -475,6 +544,14 @@
         flex: 1;
         min-width: 0;
         border-radius: 14px;
+    }
+
+    .inline-error {
+        margin-bottom: 16px;
+    }
+
+    .edit-error-box {
+        padding: 24px 0;
     }
 
     .form-card :deep(.el-card__body) {
