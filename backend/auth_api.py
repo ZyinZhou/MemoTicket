@@ -4,6 +4,8 @@ from passlib.hash import pbkdf2_sha256
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from functools import wraps
 
+from achievement_service import INTEREST_STARTER, unlock_achievements
+
 auth_bp = Blueprint('auth_api', __name__)
 SECRET_KEY = 'memo_ticket_secret_key_123'
 serializer = URLSafeTimedSerializer(SECRET_KEY)
@@ -70,6 +72,9 @@ def register():
 
         for i_id in interest_ids:
             cursor.execute("INSERT INTO UserInterests (UserId, InterestId) VALUES (?, ?)", (new_user_id, i_id))
+
+        if interest_ids:
+            unlock_achievements(cursor, new_user_id, [INTEREST_STARTER])
 
         conn.commit()
         return jsonify({"code": 200, "msg": "注册成功"}), 200

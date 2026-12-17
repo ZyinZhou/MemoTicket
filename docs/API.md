@@ -551,3 +551,59 @@
 <pre><code>{ "code": 404, "msg": "申请不存在" }</code></pre>
 
 <pre><code>{ "code": 409, "msg": "该申请已处理，不能重复审批" }</code></pre>
+
+---
+
+## 18. 查询成就列表
+
+* **请求方式**：GET
+* **请求路径**：`/api/achievements`
+* **请求头**：`Authorization: Bearer <token>`
+* **说明**：返回系统设置的全部成就（按展示顺序）及当前登录用户的解锁状态；不同用户仅看到自己的解锁记录。未登录或 Token 失效返回 401。
+* **解锁触发**：仅在对应业务动作成功时即时判定并写入解锁记录，不在本查询接口补写；满足条件自动解锁，同一用户同一成就不会重复解锁，解锁记录持久化保存。未满足条件时不会提前解锁。
+
+**返回成功示例：**
+
+<pre><code>{
+  "code": 200,
+  "msg": "查询成功",
+  "data": [
+    {
+      "code": "INTEREST_STARTER",
+      "name": "兴趣初探",
+      "description": "加入第一个兴趣",
+      "unlocked": true,
+      "unlockedAt": "2026-12-17 10:30:00"
+    },
+    {
+      "code": "FIRST_TICKET",
+      "name": "首张票根",
+      "description": "创建第一张票根",
+      "unlocked": false,
+      "unlockedAt": null
+    }
+  ]
+}</code></pre>
+
+*(注：`data` 返回全部成就项；`unlockedAt` 为解锁时间，未解锁时为 `null`)*
+
+**返回失败示例：**
+
+<pre><code>{ "code": 401, "msg": "未登录或缺少 Token" }</code></pre>
+
+<pre><code>{ "code": 500, "msg": "..." }</code></pre>
+
+### 18.1 成就项与解锁规则
+
+| 编码 | 名称 | 展示说明 | 解锁条件 | 数据来源 | 触发时机（业务成功后即时判定） |
+|---|---|---|---|---|---|
+| `INTEREST_STARTER` | 兴趣初探 | 加入第一个兴趣 | 当前用户存在至少 1 条兴趣加入记录 | `UserInterests` | 注册时选择了兴趣、加入兴趣成功 |
+| `FIRST_TICKET` | 首张票根 | 创建第一张票根 | 当前用户创建至少 1 条票根 | `Tickets` | 创建票根成功 |
+| `TICKET_MASTER` | 票根达人 | 累计创建 5 张票根 | 当前用户创建至少 5 条票根 | `Tickets` | 创建票根成功 |
+| `FIRST_SHARE` | 分享新声 | 发布第一条体验分享 | 当前用户发布至少 1 条未删除分享 | `Shares`（`IsDeleted = 0`） | 发布体验分享成功（`POST /api/shares`、`POST /api/community/shares`） |
+| `SHARE_MASTER` | 分享达人 | 累计发布 5 条有效分享 | 当前用户发布至少 5 条未删除分享 | `Shares`（`IsDeleted = 0`） | 发布体验分享成功（同上） |
+| `FIRST_INTERACTION` | 互动新星 | 首次点赞、收藏或评论分享 | 当前用户在点赞、收藏、评论任一表中存在至少 1 条记录 | `ShareLikes` / `ShareFavorites` / `ShareComments` | 点赞、收藏或评论分享成功 |
+| `TEAM_FOUNDER` | 组队发起人 | 创建第一场组队活动 | 当前用户创建至少 1 条组队活动 | `TeamActivities` | 创建组队活动成功 |
+| `TEAM_JOINER` | 组队新星 | 首次报名并被通过加入组队 | 当前用户存在至少 1 条状态为“已通过”的报名记录 | `TeamActivityApplications`（`Status = N'已通过'`） | 活动创建者审批报名通过时，为报名通过的用户解锁 |
+
+*(注：成就定义与用户解锁记录表由 `database/achievement_schema.sql` 创建，需先执行该迁移脚本)*

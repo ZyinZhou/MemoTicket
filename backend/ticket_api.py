@@ -21,6 +21,7 @@ from datetime import datetime
 import pyodbc
 
 from ticket_model import Ticket
+from achievement_service import FIRST_TICKET, TICKET_MASTER, unlock_achievements
 
 ticket_bp = Blueprint('ticket', __name__)
 
@@ -385,6 +386,7 @@ def create_ticket():
                 (row.TicketId, interest_id)
             )
 
+        unlock_achievements(cursor, user_id, [FIRST_TICKET, TICKET_MASTER])
         conn.commit()
         return jsonify({
             "code": 200,

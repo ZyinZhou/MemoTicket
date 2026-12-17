@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 import pyodbc
 from auth_api import token_required, get_db_connection
+from achievement_service import INTEREST_STARTER, unlock_achievements
 
 interest_bp = Blueprint('interest_api', __name__)
 
@@ -66,6 +67,7 @@ def join_interest(user_id, interest_id):
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("INSERT INTO UserInterests (UserId, InterestId) VALUES (?, ?)", (user_id, interest_id))
+        unlock_achievements(cursor, user_id, [INTEREST_STARTER])
         conn.commit()
         return jsonify({"code": 200, "msg": "加入成功"}), 200
     except pyodbc.IntegrityError:

@@ -4,6 +4,8 @@ from functools import wraps
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 import os
 
+from achievement_service import FIRST_SHARE, SHARE_MASTER, unlock_achievements
+
 share_bp = Blueprint('share_api', __name__)
 SECRET_KEY = 'memo_ticket_secret_key_123'
 serializer = URLSafeTimedSerializer(SECRET_KEY)
@@ -113,6 +115,7 @@ def create_share(user_id):
                 "INSERT INTO ShareRatings (ShareId, TargetName, Score) VALUES (?, ?, ?)",
                 (share_id, rating['target_name'], rating.get('score'))
             )
+        unlock_achievements(cursor, user_id, [FIRST_SHARE, SHARE_MASTER])
         conn.commit()
         return jsonify({"code": 200, "msg": "发布成功", "share_id": share_id}), 200
     except Exception as e:

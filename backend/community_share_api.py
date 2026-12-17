@@ -7,6 +7,13 @@ import pyodbc
 from flask import Blueprint, current_app, jsonify, request
 from itsdangerous import BadSignature, SignatureExpired
 
+from achievement_service import (
+    FIRST_INTERACTION,
+    FIRST_SHARE,
+    SHARE_MASTER,
+    unlock_achievements,
+)
+
 community_share_bp = Blueprint("community_share", __name__)
 
 
@@ -286,7 +293,8 @@ def save_share(share_id=None):
             cursor.execute("SELECT 1 FROM dbo.Tickets WHERE TicketId=? AND UserId=?", (values["ticket_id"], user_id))
             if not cursor.fetchone():
                 return jsonify({"code": 400, "msg": "只能关联自己的票根"}), 400
-        if share_id is None:
+        created = share_id is None
+        if created:
             cursor.execute("""INSERT INTO dbo.Shares
                 (UserId, Title, Content, InterestId, TicketId, Rating, TagsJson, ImagesJson, ShareType)
                 OUTPUT INSERTED.ShareId VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
@@ -300,6 +308,8 @@ def save_share(share_id=None):
                  json.dumps(values["tags"], ensure_ascii=False), json.dumps(values["images"], ensure_ascii=False), share_id, user_id))
             if cursor.rowcount == 0:
                 return jsonify({"code": 404, "msg": "分享不存在或无权修改"}), 404
+        if created:
+            unlock_achievements(cursor, user_id, [FIRST_SHARE, SHARE_MASTER])
         conn.commit()
         return jsonify({"code": 200, "msg": "保存成功", "data": fetch_share(cursor, share_id, user_id)}), 200
     except Exception:
@@ -361,6 +371,7 @@ def toggle_reaction(share_id, table, key, response_key):
         active = cursor.fetchone() is None
         if active:
             cursor.execute(f"INSERT INTO dbo.{table} (ShareId, UserId) VALUES (?, ?)", (share_id, user_id))
+            unlock_achievements(cursor, user_id, [FIRST_INTERACTION])
         else:
             cursor.execute(f"DELETE FROM dbo.{table} WHERE ShareId=? AND UserId=?", (share_id, user_id))
         cursor.execute(f"SELECT COUNT(*) FROM dbo.{table} WHERE ShareId=?", (share_id,))
@@ -433,6 +444,7 @@ def add_comment(share_id):
         row = cursor.fetchone()
         if not row:
             return jsonify({"code": 404, "msg": "分享不存在"}), 404
+        unlock_achievements(cursor, user_id, [FIRST_INTERACTION])
         cursor.execute("SELECT COALESCE(NULLIF(Nickname, ''), Username) FROM dbo.Users WHERE UserId=?", (user_id,))
         name = cursor.fetchone()[0]
         conn.commit()

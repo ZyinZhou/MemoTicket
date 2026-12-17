@@ -19,6 +19,7 @@ from datetime import datetime
 import pyodbc
 
 from team_model import TeamActivity
+from achievement_service import TEAM_FOUNDER, TEAM_JOINER, unlock_achievements
 
 team_bp = Blueprint('team', __name__)
 
@@ -274,6 +275,7 @@ def create_activity():
              fields['event_date'], fields['venue'], fields['capacity'], ACTIVITY_STATUS_OPEN)
         )
         row = cursor.fetchone()
+        unlock_achievements(cursor, user_id, [TEAM_FOUNDER])
         conn.commit()
         return jsonify({
             "code": 200,
@@ -628,7 +630,7 @@ def review_application(activity_id, application_id):
             return error_response
 
         cursor.execute(
-            "SELECT Status FROM TeamActivityApplications WHERE ApplicationId = ? AND ActivityId = ?",
+            "SELECT UserId, Status FROM TeamActivityApplications WHERE ApplicationId = ? AND ActivityId = ?",
             (application_id, activity_id)
         )
         application = cursor.fetchone()
@@ -645,6 +647,8 @@ def review_application(activity_id, application_id):
             "UPDATE TeamActivityApplications SET Status = ? WHERE ApplicationId = ?",
             (new_status, application_id)
         )
+        if new_status == APPLICATION_STATUS_APPROVED:
+            unlock_achievements(cursor, application.UserId, [TEAM_JOINER])
         conn.commit()
         return jsonify({
             "code": 200,

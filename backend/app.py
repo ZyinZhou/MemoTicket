@@ -13,6 +13,7 @@ from share_api import share_bp
 from community_api import community_bp  
 from team_api import team_bp            
 from ticket_api import ticket_bp        
+from achievement_api import achievement_bp
 # 组员新增的模块（如果有的话）
 try:
     from user_api import user_bp
@@ -26,6 +27,7 @@ except ImportError:
 app.register_blueprint(auth_bp, url_prefix='/api')
 app.register_blueprint(interest_bp, url_prefix='/api')
 app.register_blueprint(share_bp, url_prefix='/api')
+app.register_blueprint(achievement_bp, url_prefix='/api')
 
 # 团队原有的模块（因为里面路由已经写了 /api，这里不要再加前缀）
 app.register_blueprint(community_bp)
