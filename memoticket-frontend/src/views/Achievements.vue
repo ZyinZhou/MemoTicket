@@ -3,12 +3,12 @@
     <div class="ach-page">
       <div class="page-head">
         <div>
-          <router-link to="/profile" class="back-link">? ??????</router-link>
-          <h1>????</h1>
-          <p>???????????????????????</p>
+          <router-link to="/profile" class="back-link">← 返回个人主页</router-link>
+          <h1>我的成就</h1>
+          <p>记录你在 MemoTicket 社区中解锁的每一个里程碑，完成对应业务动作后会自动点亮。</p>
         </div>
         <div class="head-meta" v-if="!loading && !errorMessage">
-          <span class="count-pill">??? {{ unlockedCount }} / {{ list.length }}</span>
+          <span class="count-pill">已解锁 {{ unlockedCount }} / {{ list.length }}</span>
         </div>
       </div>
 
@@ -20,7 +20,7 @@
         :title="errorMessage"
         class="load-error"
       >
-        <el-button link type="primary" @click="fetchList">????</el-button>
+        <el-button link type="primary" @click="fetchList">重新加载</el-button>
       </el-alert>
 
       <div v-if="loading" class="ach-grid">
@@ -28,7 +28,7 @@
       </div>
 
       <div v-else-if="!errorMessage && list.length === 0" class="empty-box">
-        <el-empty description="??????" />
+        <el-empty description="暂无成就数据" />
       </div>
 
       <div v-else class="ach-grid">
@@ -38,14 +38,14 @@
           class="ach-card"
           :class="{ unlocked: item.unlocked, locked: !item.unlocked }"
         >
-          <div class="ach-icon">{{ item.unlocked ? '??' : '??' }}</div>
+          <div class="ach-icon">{{ item.unlocked ? '🏆' : '🔒' }}</div>
           <div class="ach-main">
             <div class="ach-title-row">
               <h3>{{ item.name }}</h3>
-              <span class="status" :class="item.unlocked ? 'ok' : 'no'">{{ item.unlocked ? '???' : '???' }}</span>
+              <span class="status" :class="item.unlocked ? 'ok' : 'no'">{{ item.unlocked ? '已解锁' : '未解锁' }}</span>
             </div>
             <p class="ach-desc">{{ item.description }}</p>
-            <p class="ach-time">{{ item.unlocked ? ('?????' + formatTime(item.unlockedAt)) : '???????????' }}</p>
+            <p class="ach-time">{{ item.unlocked ? ('解锁时间：' + formatTime(item.unlockedAt)) : '完成对应动作后自动解锁' }}</p>
           </div>
         </article>
       </div>
@@ -55,7 +55,6 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
 import CommunityPage from '../components/CommunityPage.vue'
 import { getAchievementListApi } from '../api/achievement'
 
@@ -69,7 +68,7 @@ const normalize = (raw) => {
   const arr = Array.isArray(raw) ? raw : (raw?.data ?? raw?.list ?? [])
   return (Array.isArray(arr) ? arr : []).map((it) => ({
     code: it.code || '',
-    name: it.name || it.code || '??',
+    name: it.name || it.code || '未命名成就',
     description: it.description || '',
     unlocked: Boolean(it.unlocked),
     unlockedAt: it.unlockedAt ?? it.unlocked_at ?? null,
@@ -77,7 +76,7 @@ const normalize = (raw) => {
 }
 
 const formatTime = (val) => {
-  if (!val) return '?'
+  if (!val) return '-'
   const d = new Date(String(val).replace(' ', 'T'))
   if (Number.isNaN(d.getTime())) return String(val)
   const pad = (n) => String(n).padStart(2, '0')
@@ -91,7 +90,7 @@ const fetchList = async () => {
     const res = await getAchievementListApi()
     list.value = normalize(res?.data ?? res)
   } catch (error) {
-    errorMessage.value = error?.response?.data?.msg || error?.message || '??????????????'
+    errorMessage.value = error?.response?.data?.msg || error?.message || '加载成就失败，请稍后重试'
     list.value = []
   } finally {
     loading.value = false
@@ -118,11 +117,11 @@ onMounted(fetchList)
 .ach-main { min-width: 0; flex: 1; }
 .ach-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ach-title-row h3 { margin: 0; font-size: 18px; color: #3d2f23; }
-.status { padding: 3px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
-.status.ok { color: #8a5a00; background: #f8e7b8; }
-.status.no { color: #7a7268; background: #efe9e1; }
-.ach-desc { margin: 10px 0 8px; color: #5f5348; line-height: 1.6; }
-.ach-time { margin: 0; color: #8a7b6a; font-size: 13px; }
-.empty-box { padding: 30px 0; background: #fffaf4; border: 1px dashed #eadfce; border-radius: 16px; }
-@media (max-width: 640px) { .page-head { flex-direction: column; } .ach-title-row { flex-direction: column; align-items: flex-start; } }
+.status { padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+.status.ok { background: #e8f5e9; color: #2e7d32; }
+.status.no { background: #f5f5f5; color: #999; }
+.ach-desc { margin: 8px 0 4px; font-size: 14px; color: #6b5a4a; }
+.ach-time { margin: 0; font-size: 12px; color: #9a8a7a; }
+.empty-box { padding: 40px 0; }
+.skeleton { pointer-events: none; }
 </style>
