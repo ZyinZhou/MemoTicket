@@ -8,11 +8,14 @@
             </router-link>
 
             <nav class="c-nav-links">
-                <router-link to="/" class="nav-link">首页</router-link>
-                <router-link to="/community" class="nav-link" :class="{ active: active === 'home' }">社区广场</router-link>
-                <router-link to="/community/feed" class="nav-link" :class="{ active: active === 'feed' }">社区动态</router-link>
-                <router-link to="/tickets" class="nav-link" :class="{ active: active === 'tickets' }">我的票夹</router-link>
-                <router-link to="/my/shares" class="nav-link" :class="{ active: active === 'shares' }">我的分享</router-link>
+                <router-link to="/" class="nav-link">??</router-link>
+                <router-link to="/community" class="nav-link" :class="{ active: active === 'home' }">????</router-link>
+                <router-link to="/community/feed" class="nav-link" :class="{ active: active === 'feed' }">????</router-link>
+                <router-link to="/teams" class="nav-link" :class="{ active: active === 'teams' }">????</router-link>
+                <router-link to="/recommendations" class="nav-link" :class="{ active: active === 'recommendation' }">????</router-link>
+                <router-link to="/tickets" class="nav-link" :class="{ active: active === 'tickets' }">????</router-link>
+                <router-link to="/my/shares" class="nav-link" :class="{ active: active === 'shares' }">????</router-link>
+                <router-link to="/achievements" class="nav-link" :class="{ active: active === 'achievements' }">????</router-link>
             </nav>
 
             <div class="c-nav-actions">

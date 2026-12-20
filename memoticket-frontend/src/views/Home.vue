@@ -4,52 +4,65 @@
       <div class="brand">MemoTicket</div>
 
       <nav class="nav-links">
-        <router-link to="/">首页</router-link>
-        <router-link to="/community">兴趣社区</router-link>
-        <router-link to="/community/feed">社区动态</router-link>
-        <router-link v-if="isLoggedIn" to="/tickets">我的票夹</router-link>
-        <router-link v-if="isLoggedIn" to="/profile">个人主页</router-link>
+        <router-link to="/">??</router-link>
+        <router-link to="/community">????</router-link>
+        <router-link to="/community/feed">????</router-link>
+        <router-link to="/teams">????</router-link>
+        <router-link to="/recommendations">????</router-link>
+        <router-link v-if="isLoggedIn" to="/tickets">????</router-link>
+        <router-link v-if="isLoggedIn" to="/achievements">????</router-link>
+        <router-link v-if="isLoggedIn" to="/profile">????</router-link>
       </nav>
 
       <div class="auth-links">
         <template v-if="isLoggedIn">
-          <router-link to="/profile">已登录</router-link>
+          <router-link to="/profile">???</router-link>
         </template>
         <template v-else>
-          <router-link to="/login">登录</router-link>
-          <router-link to="/register">注册</router-link>
+          <router-link to="/login">??</router-link>
+          <router-link to="/register">??</router-link>
         </template>
       </div>
     </header>
 
     <main class="home-content">
-      <h1>记录每一次值得回忆的体验</h1>
-      <p>浏览兴趣社区的动态，分享你的体验，管理属于你的票根。</p>
+      <h1>????????????</h1>
+      <p>???????????????????????????????????</p>
 
       <div class="entry-cards">
         <router-link class="entry-card" to="/community">
-          <h2>兴趣社区</h2>
-          <p>找同好，看大家在体验什么。</p>
+          <h2>????</h2>
+          <p>??????????????</p>
         </router-link>
 
         <router-link class="entry-card" to="/community/feed">
-          <h2>社区动态</h2>
-          <p>按兴趣筛选最新的体验分享。</p>
+          <h2>????</h2>
+          <p>?????????????</p>
         </router-link>
 
         <router-link class="entry-card" to="/share/create">
-          <h2>发布分享</h2>
-          <p>把这次体验写成一张票根。</p>
+          <h2>????</h2>
+          <p>????????????</p>
+        </router-link>
+
+        <router-link class="entry-card" to="/teams">
+          <h2>????</h2>
+          <p>??????????????</p>
+        </router-link>
+
+        <router-link class="entry-card" to="/recommendations">
+          <h2>????</h2>
+          <p>??????????????</p>
         </router-link>
 
         <router-link v-if="isLoggedIn" class="entry-card" to="/tickets">
-          <h2>我的票夹</h2>
-          <p>管理已记录的票根。</p>
+          <h2>????</h2>
+          <p>??????????</p>
         </router-link>
 
-        <router-link v-if="isLoggedIn" class="entry-card" to="/profile">
-          <h2>个人主页</h2>
-          <p>管理个人资料和我的票夹。</p>
+        <router-link v-if="isLoggedIn" class="entry-card" to="/achievements">
+          <h2>????</h2>
+          <p>?????????????</p>
         </router-link>
       </div>
     </main>
@@ -57,19 +70,18 @@
 </template>
 
 <script setup>
-    import { ref, watch } from 'vue'
-    import { useRoute } from 'vue-router'
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
-    const route = useRoute()
-    const isLoggedIn = ref(Boolean(localStorage.getItem('token')))
+const route = useRoute()
+const isLoggedIn = ref(Boolean(localStorage.getItem('token')))
 
-    // 监听路由变化，一旦页面跳转（比如登录成功跳过来），重新检查 token
-    watch(
-    () => route.path,
-    () => {
+watch(
+  () => route.path,
+  () => {
     isLoggedIn.value = Boolean(localStorage.getItem('token'))
-    }
-    )
+  }
+)
 </script>
 
 <style scoped>
@@ -84,18 +96,21 @@
   padding: 18px 40px;
   background: #ffffff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .brand {
   font-size: 22px;
   font-weight: 700;
-  margin-right: 40px;
+  margin-right: 24px;
 }
 
 .nav-links,
 .auth-links {
   display: flex;
-  gap: 20px;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .nav-links {
@@ -112,9 +127,9 @@ a {
 }
 
 .home-content {
-  max-width: 1000px;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 100px 24px;
+  padding: 80px 24px;
   text-align: center;
 }
 
@@ -136,14 +151,16 @@ a {
 }
 
 .entry-card {
-  width: 260px;
+  width: 240px;
   padding: 28px;
   background: #fff;
   border-radius: 12px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  text-align: left;
 }
 
 .entry-card h2 {
   margin-top: 0;
+  margin-bottom: 10px;
 }
 </style>
