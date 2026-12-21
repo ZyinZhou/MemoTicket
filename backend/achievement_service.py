@@ -60,6 +60,34 @@ ACHIEVEMENT_RULES = {
 }
 
 
+def _count_for_rule(cursor, user_id, code):
+    rule = ACHIEVEMENT_RULES.get(code)
+    if rule is None:
+        raise ValueError("unknown achievement code: %s" % code)
+    threshold, sql, param_count = rule
+    cursor.execute(sql, (user_id,) * param_count)
+    row = cursor.fetchone()
+    count = int(row[0] or 0) if row else 0
+    if count < 0:
+        count = 0
+    return count, int(threshold)
+
+
+def get_achievement_progress(cursor, user_id, code):
+    """返回单个成就的进度信息（不写库）。
+
+    进度按与解锁判定相同的真实业务数据实时计算，供查询接口展示。
+    """
+    current, target = _count_for_rule(cursor, user_id, code)
+    safe_target = target if target > 0 else 1
+    percent = int(min(100, max(0, round((min(current, safe_target) / safe_target) * 100))))
+    return {
+        "current": current,
+        "target": target,
+        "percent": percent,
+    }
+
+
 def unlock_achievements(cursor, user_id, codes):
     """在业务动作成功后的同一事务内，按已确认规则即时写入解锁记录。
 
@@ -71,13 +99,7 @@ def unlock_achievements(cursor, user_id, codes):
     if not user_id:
         return
     for code in codes:
-        rule = ACHIEVEMENT_RULES.get(code)
-        if rule is None:
-            raise ValueError("unknown achievement code: %s" % code)
-        threshold, sql, param_count = rule
-        cursor.execute(sql, (user_id,) * param_count)
-        row = cursor.fetchone()
-        count = int(row[0] or 0) if row else 0
+        count, threshold = _count_for_rule(cursor, user_id, code)
         if count < threshold:
             continue
         cursor.execute(

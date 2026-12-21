@@ -45,6 +45,13 @@
               <span class="status" :class="item.unlocked ? 'ok' : 'no'">{{ item.unlocked ? '已解锁' : '未解锁' }}</span>
             </div>
             <p class="ach-desc">{{ item.description }}</p>
+            <div class="ach-progress">
+              <div class="progress-row">
+                <span>进度</span>
+                <span class="progress-num">{{ item.progress.current }} / {{ item.progress.target }}</span>
+              </div>
+              <el-progress :percentage="item.progress.percent" :stroke-width="8" :show-text="false" />
+            </div>
             <p class="ach-time">{{ item.unlocked ? ('解锁时间：' + formatTime(item.unlockedAt)) : '完成对应动作后自动解锁' }}</p>
           </div>
         </article>
@@ -64,6 +71,17 @@ const errorMessage = ref('')
 
 const unlockedCount = computed(() => list.value.filter((i) => i.unlocked).length)
 
+const normalizeProgress = (it) => {
+  const p = it.progress || {}
+  const targetRaw = p.target ?? p.total ?? it.progressTarget ?? it.target ?? it.goal ?? 1
+  const currentRaw = p.current ?? p.value ?? it.progressCurrent ?? it.current ?? 0
+  const target = Math.max(1, Number(targetRaw) || 1)
+  const current = Math.min(target, Math.max(0, Number(currentRaw) || 0))
+  const percentRaw = p.percent ?? it.progressPercent
+  const percent = Math.min(100, Math.max(0, Number.isFinite(Number(percentRaw)) ? Number(percentRaw) : Math.round((current / target) * 100)))
+  return { current, target, percent }
+}
+
 const normalize = (raw) => {
   const arr = Array.isArray(raw) ? raw : (raw?.data ?? raw?.list ?? [])
   return (Array.isArray(arr) ? arr : []).map((it) => ({
@@ -72,6 +90,7 @@ const normalize = (raw) => {
     description: it.description || '',
     unlocked: Boolean(it.unlocked),
     unlockedAt: it.unlockedAt ?? it.unlocked_at ?? null,
+    progress: normalizeProgress(it),
   }))
 }
 
@@ -121,6 +140,9 @@ onMounted(fetchList)
 .status.ok { background: #e8f5e9; color: #2e7d32; }
 .status.no { background: #f5f5f5; color: #999; }
 .ach-desc { margin: 8px 0 4px; font-size: 14px; color: #6b5a4a; }
+.ach-progress { margin: 10px 0 6px; }
+.progress-row { display: flex; justify-content: space-between; font-size: 12px; color: #8a7a6a; margin-bottom: 6px; }
+.progress-num { color: #6b5a4a; font-weight: 600; }
 .ach-time { margin: 0; font-size: 12px; color: #9a8a7a; }
 .empty-box { padding: 40px 0; }
 .skeleton { pointer-events: none; }

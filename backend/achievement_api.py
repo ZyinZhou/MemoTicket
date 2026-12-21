@@ -4,6 +4,7 @@
 from flask import Blueprint, jsonify
 
 from auth_api import get_db_connection, token_required
+from achievement_service import get_achievement_progress
 
 achievement_bp = Blueprint('achievement_api', __name__)
 
@@ -11,7 +12,7 @@ achievement_bp = Blueprint('achievement_api', __name__)
 @achievement_bp.route('/achievements', methods=['GET'])
 @token_required
 def get_achievements(user_id):
-    # 返回系统设置的全部成就及当前用户的解锁状态；不在此处补写解锁记录，
+    # 返回系统设置的全部成就及当前用户的解锁状态与进度；不在此处补写解锁记录，
     # 解锁只由业务动作成功后的即时判定完成。
     conn = None
     try:
@@ -28,6 +29,7 @@ def get_achievements(user_id):
         data = []
         for row in cursor.fetchall():
             unlocked = row.UnlockedAt is not None
+            progress = get_achievement_progress(cursor, user_id, row.Code)
             data.append({
                 "code": row.Code,
                 "name": row.Name,
@@ -37,6 +39,7 @@ def get_achievements(user_id):
                     row.UnlockedAt.strftime("%Y-%m-%d %H:%M:%S")
                     if unlocked else None
                 ),
+                "progress": progress,
             })
         return jsonify({"code": 200, "msg": "查询成功", "data": data}), 200
     except Exception as e:

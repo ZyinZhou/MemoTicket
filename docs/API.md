@@ -559,8 +559,9 @@
 * **请求方式**：GET
 * **请求路径**：`/api/achievements`
 * **请求头**：`Authorization: Bearer <token>`
-* **说明**：返回系统设置的全部成就（按展示顺序）及当前登录用户的解锁状态；不同用户仅看到自己的解锁记录。未登录或 Token 失效返回 401。
+* **说明**：返回系统设置的全部成就（按展示顺序）及当前登录用户的解锁状态与进度；不同用户仅看到自己的解锁记录。未登录或 Token 失效返回 401。
 * **解锁触发**：仅在对应业务动作成功时即时判定并写入解锁记录，不在本查询接口补写；满足条件自动解锁，同一用户同一成就不会重复解锁，解锁记录持久化保存。未满足条件时不会提前解锁。
+* **进度字段**：`progress.current` 为当前完成数，`progress.target` 为达标所需数，`progress.percent` 为完成百分比（0-100）。进度按与解锁判定相同的真实业务数据实时计算；查询接口不补写解锁记录。
 
 **返回成功示例：**
 
@@ -570,29 +571,28 @@
   "data": [
     {
       "code": "INTEREST_STARTER",
-      "name": "兴趣初探",
-      "description": "加入第一个兴趣",
+      "name": "兴趣启程",
+      "description": "注册后完成兴趣选择",
       "unlocked": true,
-      "unlockedAt": "2026-12-17 10:30:00"
+      "unlockedAt": "2026-12-21 20:00:00",
+      "progress": { "current": 1, "target": 1, "percent": 100 }
     },
     {
-      "code": "FIRST_TICKET",
-      "name": "首张票根",
-      "description": "创建第一张票根",
+      "code": "FIRST_SHARE",
+      "name": "分享新声",
+      "description": "发布第一条体验分享",
       "unlocked": false,
-      "unlockedAt": null
+      "unlockedAt": null,
+      "progress": { "current": 0, "target": 1, "percent": 0 }
     }
   ]
 }</code></pre>
 
-*(注：`data` 返回全部成就项；`unlockedAt` 为解锁时间，未解锁时为 `null`)*
-
 **返回失败示例：**
 
-<pre><code>{ "code": 401, "msg": "未登录或缺少 Token" }</code></pre>
+<pre><code>{ "code": 401, "msg": "未登录或登录已过期" }</code></pre>
 
-<pre><code>{ "code": 500, "msg": "..." }</code></pre>
-
+---
 ### 18.1 成就项与解锁规则
 
 | 编码 | 名称 | 展示说明 | 解锁条件 | 数据来源 | 触发时机（业务成功后即时判定） |
