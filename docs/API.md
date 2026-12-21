@@ -600,7 +600,7 @@
 | `INTEREST_STARTER` | 兴趣初探 | 加入第一个兴趣 | 当前用户存在至少 1 条兴趣加入记录 | `UserInterests` | 注册时选择了兴趣、加入兴趣成功 |
 | `FIRST_TICKET` | 首张票根 | 创建第一张票根 | 当前用户创建至少 1 条票根 | `Tickets` | 创建票根成功 |
 | `TICKET_MASTER` | 票根达人 | 累计创建 5 张票根 | 当前用户创建至少 5 条票根 | `Tickets` | 创建票根成功 |
-| `FIRST_SHARE` | 分享新声 | 发布第一条体验分享 | 当前用户发布至少 1 条未删除分享 | `Shares`（`IsDeleted = 0`） | 发布体验分享成功（`POST /api/shares`、`POST /api/community/shares`） |
+| `FIRST_SHARE` | 分享新声 | 发布第一条体验分享 | 当前用户发布至少 1 条未删除分享 | `Shares`（`IsDeleted = 0`） | 发布体验分享成功（`POST /api/community/shares`；旧 `/api/shares` 已下线） |
 | `SHARE_MASTER` | 分享达人 | 累计发布 5 条有效分享 | 当前用户发布至少 5 条未删除分享 | `Shares`（`IsDeleted = 0`） | 发布体验分享成功（同上） |
 | `FIRST_INTERACTION` | 互动新星 | 首次点赞、收藏或评论分享 | 当前用户在点赞、收藏、评论任一表中存在至少 1 条记录 | `ShareLikes` / `ShareFavorites` / `ShareComments` | 点赞、收藏或评论分享成功 |
 | `TEAM_FOUNDER` | 组队发起人 | 创建第一场组队活动 | 当前用户创建至少 1 条组队活动 | `TeamActivities` | 创建组队活动成功 |
