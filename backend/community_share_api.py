@@ -54,17 +54,34 @@ def parse_json(value, fallback):
 
 
 def share_dict(row):
+    share_type = int(getattr(row, "ShareType", 0) or 0)
+    target_name = getattr(row, "TargetName", None)
+    score = getattr(row, "Score", None)
+    rating_obj = None
+    if target_name:
+        rating_obj = {"target_name": target_name, "score": score}
+    created_at = row.CreatedAt.strftime("%Y-%m-%d %H:%M:%S") if row.CreatedAt else None
     return {
         "id": row.ShareId,
+        "share_id": row.ShareId,
         "title": row.Title,
         "content": row.Content,
         "author": {
             "id": row.UserId,
+            "user_id": row.UserId,
+            "username": row.Username,
             "nickname": row.Nickname or row.Username,
         },
         "interestId": row.InterestId,
         "interestName": row.InterestName or "",
+        "interest": ({"id": row.InterestId, "name": row.InterestName} if row.InterestId else None),
+        "shareType": share_type,
+        "share_type": share_type,
+        "share_type_label": SHARE_TYPE_MAP.get(share_type, "体验"),
         "rating": row.Rating or 0,
+        "ratingScore": row.Rating or 0,
+        "ratingDetail": rating_obj,
+        "targetName": target_name,
         "tags": parse_json(row.TagsJson, []),
         "images": parse_json(row.ImagesJson, []),
         "ticket": (
@@ -83,8 +100,12 @@ def share_dict(row):
         "commentCount": row.CommentCount or 0,
         "liked": bool(row.Liked),
         "favorited": bool(row.Favorited),
-        "createTime": str(row.CreatedAt) if row.CreatedAt else None,
+        "createTime": created_at,
+        "created_at": created_at,
     }
+
+
+SHARE_TYPE_MAP = {0: "体验", 1: "推荐", 2: "避雷"}
 
 
 SHARE_SELECT = """
@@ -92,6 +113,8 @@ SHARE_SELECT = """
            s.InterestId, i.Name AS InterestName, s.Rating, s.TagsJson, s.ImagesJson,
            s.TicketId, t.Title AS TicketTitle, t.Type AS TicketType,
            t.EventDate, t.Venue, s.CreatedAt,
+           ISNULL(s.ShareType, 0) AS ShareType,
+           sr.TargetName, sr.Score,
            (SELECT COUNT(*) FROM dbo.ShareLikes l WHERE l.ShareId = s.ShareId) AS LikeCount,
            (SELECT COUNT(*) FROM dbo.ShareFavorites f WHERE f.ShareId = s.ShareId) AS FavoriteCount,
            (SELECT COUNT(*) FROM dbo.ShareComments c WHERE c.ShareId = s.ShareId) AS CommentCount,
@@ -101,6 +124,7 @@ SHARE_SELECT = """
     INNER JOIN dbo.Users u ON u.UserId = s.UserId
     LEFT JOIN dbo.Interests i ON i.InterestId = s.InterestId
     LEFT JOIN dbo.Tickets t ON t.TicketId = s.TicketId
+    LEFT JOIN dbo.ShareRatings sr ON sr.ShareId = s.ShareId
 """
 
 
@@ -113,10 +137,18 @@ def fetch_share(cursor, share_id, viewer_id=0):
     return share_dict(row) if row else None
 
 
+def _arg(*names, default=""):
+    for name in names:
+        value = request.args.get(name)
+        if value not in (None, ""):
+            return value
+    return default
+
+
 def page_values():
     try:
         page = max(1, int(request.args.get("page", 1)))
-        page_size = min(50, max(1, int(request.args.get("pageSize", 6))))
+        page_size = min(50, max(1, int(_arg("pageSize", "page_size", default=6))))
         return page, page_size
     except ValueError:
         return None, None
@@ -166,7 +198,8 @@ def feed():
     viewer_id = current_user_id() or 0
     conditions = ["s.IsDeleted = 0"]
     params = []
-    interest_id = request.args.get("interestId", "").strip()
+    interest_id = str(_arg("interestId", "interest_id", default="")).strip()
+    share_type = str(_arg("shareType", "share_type", default="")).strip()
     keyword = request.args.get("keyword", "").strip()
     if interest_id:
         try:
@@ -174,6 +207,15 @@ def feed():
             params.append(int(interest_id))
         except ValueError:
             return jsonify({"code": 400, "msg": "兴趣编号必须是整数"}), 400
+    if share_type != "":
+        try:
+            st = int(share_type)
+        except ValueError:
+            return jsonify({"code": 400, "msg": "分享类型必须是整数"}), 400
+        if st not in (0, 1, 2):
+            return jsonify({"code": 400, "msg": "分享类型不正确"}), 400
+        conditions.append("ISNULL(s.ShareType, 0) = ?")
+        params.append(st)
     if keyword:
         conditions.append("(s.Title LIKE ? OR s.Content LIKE ?)")
         params.extend([f"%{keyword}%", f"%{keyword}%"])
@@ -260,15 +302,50 @@ def validate_share(data):
     if not isinstance(images, list) or len(images) > 3 or any(not isinstance(x, str) for x in images):
         return None, "图片格式不正确"
     try:
-        interest_id = int(data["interestId"]) if data.get("interestId") else None
-        ticket_id = int(data["ticketId"]) if data.get("ticketId") else None
-        rating = int(data.get("rating") or 0)
+        raw_interest_id = data.get("interestId", data.get("interest_id"))
+        raw_ticket_id = data.get("ticketId", data.get("ticket_id"))
+        interest_id = int(raw_interest_id) if raw_interest_id not in (None, "") else None
+        ticket_id = int(raw_ticket_id) if raw_ticket_id not in (None, "") else None
+        raw_share_type = data.get("shareType", data.get("share_type"))
+        share_type = int(raw_share_type) if raw_share_type not in (None, "") else None
+        raw_rating = data.get("rating")
+        rating_detail = None
+        rating_score = 0
+        if isinstance(raw_rating, dict):
+            target_name = str(raw_rating.get("target_name") or raw_rating.get("targetName") or "").strip()
+            score = raw_rating.get("score")
+            if score in (None, ""):
+                score_val = None
+            else:
+                score_val = int(score)
+                if score_val < 1 or score_val > 5:
+                    return None, "评分必须在1~5之间"
+            if share_type in (1, 2):
+                if not target_name:
+                    return None, "推荐/避雷必须填写对象名称"
+                if len(target_name) > 100:
+                    return None, "推荐/避雷对象名称不能超过100字"
+                rating_detail = {"target_name": target_name, "score": score_val}
+                rating_score = score_val or 0
+            elif target_name:
+                rating_detail = {"target_name": target_name, "score": score_val}
+                rating_score = score_val or 0
+        else:
+            rating_score = int(raw_rating or 0)
+            if rating_score < 0 or rating_score > 5:
+                return None, "评分须为0到5"
+        if share_type is not None and share_type not in (0, 1, 2):
+            return None, "share_type 只能是0/1/2"
+        if share_type in (1, 2) and rating_detail is None:
+            # 兼容旧推荐接口：rating 对象缺失时给出明确错误
+            return None, "推荐/避雷必须填写对象名称"
     except (TypeError, ValueError):
-        return None, "兴趣、票根或评分格式不正确"
-    if rating < 0 or rating > 5:
+        return None, "兴趣、票根、评分或分享类型格式不正确"
+    if share_type == 0 and rating_score < 0:
         return None, "评分须为0到5"
     return {"title": title, "content": content, "tags": tags, "images": images,
-            "interest_id": interest_id, "ticket_id": ticket_id, "rating": rating}, None
+            "interest_id": interest_id, "ticket_id": ticket_id, "rating": rating_score,
+            "share_type": share_type, "rating_detail": rating_detail}, None
 
 
 def save_share(share_id=None):
@@ -295,19 +372,35 @@ def save_share(share_id=None):
                 return jsonify({"code": 400, "msg": "只能关联自己的票根"}), 400
         created = share_id is None
         if created:
+            share_type = 0 if values["share_type"] is None else values["share_type"]
             cursor.execute("""INSERT INTO dbo.Shares
                 (UserId, Title, Content, InterestId, TicketId, Rating, TagsJson, ImagesJson, ShareType)
-                OUTPUT INSERTED.ShareId VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+                OUTPUT INSERTED.ShareId VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (user_id, values["title"], values["content"], values["interest_id"], values["ticket_id"],
-                 values["rating"], json.dumps(values["tags"], ensure_ascii=False), json.dumps(values["images"], ensure_ascii=False)))
+                 values["rating"], json.dumps(values["tags"], ensure_ascii=False), json.dumps(values["images"], ensure_ascii=False), share_type))
             share_id = cursor.fetchone()[0]
         else:
-            cursor.execute("""UPDATE dbo.Shares SET Title=?, Content=?, InterestId=?, TicketId=?, Rating=?, TagsJson=?, ImagesJson=?
+            # 编辑时未传 share_type 则保持原值
+            if values["share_type"] is None:
+                cursor.execute("SELECT ShareType FROM dbo.Shares WHERE ShareId=? AND UserId=? AND IsDeleted=0", (share_id, user_id))
+                row0 = cursor.fetchone()
+                if not row0:
+                    return jsonify({"code": 404, "msg": "分享不存在或无权修改"}), 404
+                share_type = int(row0[0] or 0)
+            else:
+                share_type = values["share_type"]
+            cursor.execute("""UPDATE dbo.Shares SET Title=?, Content=?, InterestId=?, TicketId=?, Rating=?, TagsJson=?, ImagesJson=?, ShareType=?
                 WHERE ShareId=? AND UserId=? AND IsDeleted=0""",
                 (values["title"], values["content"], values["interest_id"], values["ticket_id"], values["rating"],
-                 json.dumps(values["tags"], ensure_ascii=False), json.dumps(values["images"], ensure_ascii=False), share_id, user_id))
+                 json.dumps(values["tags"], ensure_ascii=False), json.dumps(values["images"], ensure_ascii=False), share_type, share_id, user_id))
             if cursor.rowcount == 0:
                 return jsonify({"code": 404, "msg": "分享不存在或无权修改"}), 404
+        cursor.execute("DELETE FROM dbo.ShareRatings WHERE ShareId=?", (share_id,))
+        if values["rating_detail"]:
+            cursor.execute(
+                "INSERT INTO dbo.ShareRatings (ShareId, TargetName, Score) VALUES (?, ?, ?)",
+                (share_id, values["rating_detail"]["target_name"], values["rating_detail"].get("score")),
+            )
         if created:
             unlock_achievements(cursor, user_id, [FIRST_SHARE, SHARE_MASTER])
         conn.commit()

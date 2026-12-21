@@ -9,7 +9,6 @@ CORS(app, supports_credentials=True)
 # ================= 导入各个业务模块 =================
 from auth_api import auth_bp
 from interest_api import interest_bp
-from share_api import share_bp
 from community_api import community_bp  
 from team_api import team_bp            
 from ticket_api import ticket_bp        
@@ -26,7 +25,6 @@ except ImportError:
 # 你自己的模块，统一加 /api 前缀
 app.register_blueprint(auth_bp, url_prefix='/api')
 app.register_blueprint(interest_bp, url_prefix='/api')
-app.register_blueprint(share_bp, url_prefix='/api')
 app.register_blueprint(achievement_bp, url_prefix='/api')
 
 # 团队原有的模块（因为里面路由已经写了 /api，这里不要再加前缀）
