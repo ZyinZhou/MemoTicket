@@ -85,9 +85,22 @@ WHERE a.Code = N'TICKET_MASTER';
 成就功能是后加的，接口只在业务动作成功时写解锁记录（`backend/achievement_service.py`），所以**功能上线前就存在的票根、分享、组队不会自动解锁**，成就页会显示“未解锁”。已有数据的库按下面顺序补：
 
 1. 先备份（见第 6 节）。
-2. 执行 `achievement_schema.sql`：建两张表、写入 8 个成就定义。
+2. 执行 `achievement_schema.sql`：建两张表、补齐早期残缺表的结构、写入 8 个成就定义。
 3. 执行 `achievement_backfill.sql`：按与后端一致的门槛为历史数据补写解锁记录。
 4. 用第 4 节的 SQL 对账。
+
+### 5.1 `achievement_schema.sql` 对早期残缺表的处理
+
+如果某个库以前手工建过成就表（字段不全、没有约束），脚本不会重建表，而是逐项补齐：
+
+| 情况 | 处理 |
+|---|---|
+| 缺 `Achievements.SortOrder` / `CreatedAt`、缺 `UserAchievements.UnlockedAt` | 先按可空加列，`NULL` 回填成 0 / 当前时间，再收紧为 `NOT NULL` |
+| 缺默认值 `DF_Achievements_SortOrder` 等 | 按名字判断后补上 |
+| 缺唯一约束 `UQ_UserAchievements_User_Achievement` | **先删重复记录**（同一用户同一成就只保留 `UserAchievementId` 最小的一条），再补约束 |
+| 缺外键 `FK_UserAchievements_Users` / `_Achievements` | **先删孤儿记录**（指向不存在用户或成就的行），再补外键 |
+
+有两处会删数据，执行前务必确认：删的只是“重复的解锁记录”和“父记录已经不存在的孤儿记录”，正常的解锁记录不受影响。表已经完整时这些分支不会触发。
 
 回填的门槛与后端完全一致：
 
