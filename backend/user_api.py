@@ -39,7 +39,7 @@ def get_profile():
         conn = current_app.extensions["memoticket_db_connection"]()
         cursor = conn.cursor()
         row = cursor.execute(
-            "SELECT UserId, Username, Nickname, Bio FROM Users WHERE UserId = ?",
+            "SELECT UserId, Username, Nickname, Bio, AvatarUrl FROM Users WHERE UserId = ?",
             (user_id,),
         ).fetchone()
         if row is None:
@@ -58,6 +58,7 @@ def get_profile():
             for interest in cursor.fetchall()
         ]
 
+        avatar = row.AvatarUrl or ""
         return jsonify({
             "code": 200,
             "msg": "获取成功",
@@ -66,13 +67,57 @@ def get_profile():
                 "username": row.Username,
                 "nickname": row.Nickname or "",
                 "bio": row.Bio or "",
-                "avatar": "",
+                "avatar": avatar,
+                "avatar_url": avatar,
                 "interests": interests,
             },
         }), 200
     except Exception:
         current_app.logger.exception("读取用户资料失败")
         return jsonify({"code": 500, "msg": "读取用户资料失败，请检查数据库迁移和连接"}), 500
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+@user_bp.get("/api/users/<int:user_id>/profile")
+def get_public_profile(user_id):
+    conn = None
+    try:
+        conn = current_app.extensions["memoticket_db_connection"]()
+        cursor = conn.cursor()
+        row = cursor.execute(
+            "SELECT UserId, Username, Nickname, Bio, AvatarUrl FROM Users WHERE UserId = ?",
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            return jsonify({"code": 404, "msg": "用户不存在"}), 404
+        cursor.execute(
+            """SELECT i.InterestId, i.Name
+               FROM UserInterests ui
+               INNER JOIN Interests i ON i.InterestId = ui.InterestId
+               WHERE ui.UserId = ?
+               ORDER BY i.Name""",
+            (user_id,),
+        )
+        interests = [{"id": it.InterestId, "name": it.Name} for it in cursor.fetchall()]
+        avatar = row.AvatarUrl or ""
+        return jsonify({
+            "code": 200,
+            "msg": "获取成功",
+            "data": {
+                "id": row.UserId,
+                "username": row.Username,
+                "nickname": row.Nickname or "",
+                "bio": row.Bio or "",
+                "avatar": avatar,
+                "avatar_url": avatar,
+                "interests": interests,
+            },
+        }), 200
+    except Exception:
+        current_app.logger.exception("读取公开用户资料失败")
+        return jsonify({"code": 500, "msg": "读取用户资料失败"}), 500
     finally:
         if conn is not None:
             conn.close()
@@ -90,13 +135,16 @@ def update_profile():
 
     nickname = data.get("nickname", "")
     bio = data.get("bio", "")
-    if not isinstance(nickname, str) or not isinstance(bio, str):
-        return jsonify({"code": 400, "msg": "昵称和个人简介必须是文本"}), 400
-    nickname, bio = nickname.strip(), bio.strip()
+    avatar = data.get("avatar", data.get("avatar_url", ""))
+    if not isinstance(nickname, str) or not isinstance(bio, str) or not isinstance(avatar, str):
+        return jsonify({"code": 400, "msg": "昵称、个人简介和头像必须是文本"}), 400
+    nickname, bio, avatar = nickname.strip(), bio.strip(), avatar.strip()
     if len(nickname) > 50:
         return jsonify({"code": 400, "msg": "昵称不能超过 50 个字符"}), 400
     if len(bio) > 500:
         return jsonify({"code": 400, "msg": "个人简介不能超过 500 个字符"}), 400
+    if len(avatar) > 2_000_000:
+        return jsonify({"code": 400, "msg": "头像图片过大，请选择更小的图片"}), 400
 
     interest_ids = None
     if "interests" in data:
@@ -126,8 +174,8 @@ def update_profile():
                 return jsonify({"code": 400, "msg": "所选兴趣中包含无效项目"}), 400
 
         cursor.execute(
-            "UPDATE Users SET Nickname = ?, Bio = ? WHERE UserId = ?",
-            (nickname or None, bio or None, user_id),
+            "UPDATE Users SET Nickname = ?, Bio = ?, AvatarUrl = ? WHERE UserId = ?",
+            (nickname or None, bio or None, avatar or None, user_id),
         )
         if cursor.rowcount == 0:
             conn.rollback()
@@ -142,13 +190,31 @@ def update_profile():
                 )
 
         conn.commit()
+        cursor.execute("SELECT Username FROM Users WHERE UserId = ?", (user_id,))
+        username_row = cursor.fetchone()
+        cursor.execute(
+            """SELECT i.InterestId, i.Name
+               FROM UserInterests ui
+               INNER JOIN Interests i ON i.InterestId = ui.InterestId
+               WHERE ui.UserId = ?
+               ORDER BY i.Name""",
+            (user_id,),
+        )
+        interests = [
+            {"id": row.InterestId, "name": row.Name}
+            for row in cursor.fetchall()
+        ]
         return jsonify({
             "code": 200,
             "msg": "信息更新成功",
             "data": {
+                "id": user_id,
+                "username": username_row.Username if username_row else "",
                 "nickname": nickname,
                 "bio": bio,
-                "interests": interest_ids,
+                "avatar": avatar,
+                "avatar_url": avatar,
+                "interests": interests,
             },
         }), 200
     except Exception:

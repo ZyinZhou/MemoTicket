@@ -23,6 +23,15 @@ BEGIN
         EventDate  DATE NULL,                          -- 活动日期
         Venue      NVARCHAR(100) NULL,                 -- 活动地点
         CreateTime DATETIME NOT NULL DEFAULT GETDATE(), -- 创建时间，默认当前时间
+        FolderName NVARCHAR(100) NULL,                -- 所属票夹，默认「默认票夹」
+        IsPublic   BIT NOT NULL DEFAULT(0),           -- 票夹公开/私密，0 私密、1 公开
+        Template   NVARCHAR(30) NULL,
+        BgImage    NVARCHAR(MAX) NULL,
+        FontFamily NVARCHAR(60) NULL,
+        TitleColor NVARCHAR(20) NULL,
+        BodyColor  NVARCHAR(20) NULL,
+        TextAlign  NVARCHAR(20) NULL,
+        StyleJson  NVARCHAR(MAX) NULL,
         CONSTRAINT FK_Tickets_Users FOREIGN KEY (UserId) REFERENCES dbo.Users(UserId)
     );
 END
@@ -34,6 +43,15 @@ IF COL_LENGTH('dbo.Tickets', 'Type') IS NULL
 GO
 IF COL_LENGTH('dbo.Tickets', 'Rating') IS NULL
     ALTER TABLE dbo.Tickets ADD Rating TINYINT NULL;
+GO
+-- 票夹分类与公开/私密设置
+IF COL_LENGTH('dbo.Tickets', 'FolderName') IS NULL
+    ALTER TABLE dbo.Tickets ADD FolderName NVARCHAR(100) NULL;
+GO
+IF COL_LENGTH('dbo.Tickets', 'IsPublic') IS NULL
+    ALTER TABLE dbo.Tickets ADD IsPublic BIT NOT NULL CONSTRAINT DF_Tickets_IsPublic DEFAULT(0);
+GO
+UPDATE dbo.Tickets SET FolderName = N'默认票夹' WHERE FolderName IS NULL OR LTRIM(RTRIM(FolderName)) = N'';
 GO
 
 -- 票根兴趣关联表：对应需求文档 3.7.2 票根兴趣关联实体（票根编号、兴趣编号）

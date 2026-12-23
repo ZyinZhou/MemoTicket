@@ -105,6 +105,12 @@ def share_dict(row):
     }
 
 
+INTEREST_ICONS = {
+    "编程": "💻", "电影": "🎬", "旅游": "🧭", "美食": "🍜", "密室": "🔐",
+    "音乐": "🎵", "游戏": "🎮", "阅读": "📚", "运动": "🏃", "摄影": "📷",
+    "剧本杀": "🎭", "演出": "🎤", "展览": "🖼️",
+}
+
 SHARE_TYPE_MAP = {0: "体验", 1: "推荐", 2: "避雷"}
 
 
@@ -169,18 +175,49 @@ def overview():
         author_count = cursor.fetchone()[0]
         cursor.execute("SELECT COUNT(*) FROM dbo.ShareComments c JOIN dbo.Shares s ON s.ShareId=c.ShareId WHERE s.IsDeleted=0")
         comment_count = cursor.fetchone()[0]
-        cursor.execute("SELECT InterestId, Name FROM dbo.Interests ORDER BY Name")
-        interests = [{"id": row.InterestId, "name": row.Name} for row in cursor.fetchall()]
-        cursor.execute(
-            SHARE_SELECT
-            + " WHERE s.IsDeleted = 0 ORDER BY (SELECT COUNT(*) FROM dbo.ShareLikes l WHERE l.ShareId=s.ShareId) DESC, s.CreatedAt DESC OFFSET 0 ROWS FETCH NEXT 6 ROWS ONLY",
-            (viewer_id, viewer_id),
-        )
-        hot = [share_dict(row) for row in cursor.fetchall()]
+
+        cursor.execute("""
+            SELECT i.InterestId AS id, i.Name AS name, COUNT(s.ShareId) AS postCount
+            FROM dbo.Interests i
+            LEFT JOIN dbo.Shares s ON s.InterestId = i.InterestId AND s.IsDeleted = 0
+            GROUP BY i.InterestId, i.Name
+            ORDER BY COUNT(s.ShareId) DESC, i.Name
+        """)
+        palette = ["#409eff", "#67c23a", "#e6a23c", "#f56c6c", "#909399", "#9b59b6", "#16a085", "#e67e22"]
+        softs = ["#ecf5ff", "#f0f9eb", "#fdf6ec", "#fef0f0", "#f4f4f5", "#f5eef8", "#e8f8f5", "#fdf2e9"]
+        interests = []
+        for idx, row in enumerate(cursor.fetchall()):
+            interests.append({
+                "id": row.id,
+                "name": row.name,
+                "postCount": int(row.postCount or 0),
+                "icon": INTEREST_ICONS.get(row.name, "🏷️"),
+                "color": palette[idx % len(palette)],
+                "softColor": softs[idx % len(softs)],
+            })
+
+        def fetch_rows(where="", order="s.CreatedAt DESC, s.ShareId DESC", limit=6):
+            cursor.execute(
+                SHARE_SELECT + f" WHERE s.IsDeleted = 0 {where} ORDER BY {order} OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY",
+                (viewer_id, viewer_id, limit),
+            )
+            return [share_dict(r) for r in cursor.fetchall()]
+
+        latest_shares = fetch_rows(limit=6)
+        hot = fetch_rows(order="(SELECT COUNT(*) FROM dbo.ShareLikes l WHERE l.ShareId=s.ShareId) DESC, s.CreatedAt DESC", limit=6)
+        recs = fetch_rows("AND ISNULL(s.ShareType, 0) = 1", limit=4)
+        avoids = fetch_rows("AND ISNULL(s.ShareType, 0) = 2", limit=4)
+        hot_topics = sorted(interests, key=lambda x: (-x["postCount"], x["name"]))[:6]
+
         return jsonify({"code": 200, "data": {
             "stats": {"shareCount": share_count, "interestCount": interest_count,
                       "authorCount": author_count, "commentCount": comment_count},
-            "interests": interests, "hot": hot,
+            "interests": interests,
+            "latestShares": latest_shares,
+            "hot": hot,
+            "hotTopics": hot_topics,
+            "recommendations": recs,
+            "avoids": avoids,
         }}), 200
     except Exception:
         current_app.logger.exception("加载社区首页失败")
