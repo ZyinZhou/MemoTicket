@@ -1,48 +1,40 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
-  // 落地页
-  { path: '/', name: 'Home', component: () => import('../views/Home.vue') },
+  // 进入网站直接展示社区广场（首页）
+  { path: '/', name: 'CommunityHome', component: () => import('../views/CommunityHome.vue'), meta: { title: '首页' } },
   { path: '/login', name: 'Login', component: () => import('../views/Login.vue') },
   { path: '/register', name: 'Register', component: () => import('../views/register.vue') },
 
   // ---------------- 兴趣社区 ----------------
-  // 兴趣社区首页
   {
     path: '/community',
-    name: 'CommunityHome',
-    component: () => import('../views/CommunityHome.vue'),
-    meta: { title: '兴趣社区' }
+    redirect: '/'
   },
-  // 社区动态列表
   {
     path: '/community/feed',
     name: 'CommunityFeed',
     component: () => import('../views/CommunityFeed.vue'),
     meta: { title: '社区动态' }
   },
-  // 体验分享发布（需登录）
   {
     path: '/share/create',
     name: 'ShareCreate',
     component: () => import('../views/ShareCreate.vue'),
     meta: { requiresAuth: true, title: '发布体验分享' }
   },
-  // 体验分享编辑（需登录，仅作者本人）
   {
     path: '/share/:id/edit',
     name: 'ShareEdit',
     component: () => import('../views/ShareCreate.vue'),
     meta: { requiresAuth: true, title: '编辑体验分享' }
   },
-  // 体验分享详情
   {
     path: '/share/:id',
     name: 'ShareDetail',
     component: () => import('../views/ShareDetail.vue'),
     meta: { title: '分享详情' }
   },
-  // 我的分享列表（需登录）
   {
     path: '/my/shares',
     name: 'MyShares',
@@ -50,8 +42,51 @@ const routes = [
     meta: { requiresAuth: true, title: '我的分享' }
   },
 
+  // ---------------- 用户中心 ----------------
+  {
+    path: '/my-home',
+    name: 'MyHome',
+    component: () => import('../views/MyHome.vue'),
+    meta: { requiresAuth: true, title: '我的主页' }
+  },
+  {
+    path: '/user/:id',
+    name: 'UserHome',
+    component: () => import('../views/UserHome.vue'),
+    meta: { title: '用户主页' }
+  },
+  {
+    path: '/profile',
+    name: 'Profile',
+    component: () => import('../views/profile.vue'),
+    meta: { requiresAuth: true, title: '个人资料' }
+  },
+  {
+    path: '/recent',
+    name: 'RecentBrowse',
+    component: () => import('../views/RecentBrowse.vue'),
+    meta: { requiresAuth: true, title: '最近浏览' }
+  },
+  {
+    path: '/messages',
+    name: 'Messages',
+    component: () => import('../views/Messages.vue'),
+    meta: { requiresAuth: true, title: '私信' }
+  },
+  {
+    path: '/settings',
+    name: 'Settings',
+    component: () => import('../views/Settings.vue'),
+    meta: { requiresAuth: true, title: '设置' }
+  },
+  {
+    path: '/search',
+    name: 'Search',
+    component: () => import('../views/Search.vue'),
+    meta: { title: '搜索' }
+  },
+
   // ---------------- 成就 ----------------
-  // 我的成就（需登录）
   {
     path: '/achievements',
     name: 'Achievements',
@@ -61,26 +96,23 @@ const routes = [
 
   // ---------------- 票夹 ----------------
   {
-    path: '/profile',
-    name: 'Profile',
-    component: () => import('../views/profile.vue'),
-    meta: { requiresAuth: true, title: '个人主页' }
+    path: '/ticket-show',
+    name: 'TicketShow',
+    component: () => import('../views/TicketShow.vue'),
+    meta: { title: '票展' }
   },
-  // 票夹列表页
   {
     path: '/tickets',
     name: 'TicketList',
     component: () => import('../views/TicketList.vue'),
     meta: { requiresAuth: true, title: '我的票夹' }
   },
-  // 票根详情页
   {
     path: '/ticket/:id',
     name: 'TicketDetail',
     component: () => import('../views/TicketDetail.vue'),
-    meta: { requiresAuth: true, title: '票根详情' }
+    meta: { title: '票根详情' }
   },
-  // 票根编辑/新增页
   {
     path: '/ticket/edit/:id?',
     name: 'TicketEdit',
@@ -104,10 +136,10 @@ const routes = [
     meta: { title: '推荐避雷' }
   },
 
-  // 旧入口兼容：兴趣广场已并入社区
-  { path: '/interests', redirect: '/community' },
-  // 兜底 404
-  { path: '/:pathMatch(.*)*', redirect: '/community' }
+  // 旧入口兼容
+  { path: '/interests', redirect: '/' },
+  { path: '/home', redirect: '/' },
+  { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 
 const router = createRouter({
@@ -121,7 +153,6 @@ const router = createRouter({
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
   if (to.meta.requiresAuth && !token) {
-    // 记录来源页，登录后可回跳
     next({ path: '/login', query: { redirect: to.fullPath } })
   } else {
     next()
@@ -130,7 +161,7 @@ router.beforeEach((to, from, next) => {
 
 router.afterEach((to) => {
   const title = to.meta?.title
-  document.title = title ? `${title} · MemoTicket` : 'MemoTicket · 兴趣社区'
+  document.title = title ? `${title} - MemoTicket` : 'MemoTicket'
 })
 
 export default router

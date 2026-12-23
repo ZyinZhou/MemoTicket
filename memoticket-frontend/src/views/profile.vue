@@ -1,26 +1,11 @@
 <template>
-  <div class="profile-container">
-    <div class="sidebar">
-      <el-avatar :size="80" src="https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png" />
-      <h3>{{ profile.nickname || profile.username || ('用户 ID: ' + userId) }}</h3>
-      <p class="side-sub">{{ profile.username ? ('账号：' + profile.username) : ('用户 ID: ' + userId) }}</p>
-
-      <el-menu :default-active="$route.path" class="menu" router>
-        <el-menu-item index="/profile">账号设置</el-menu-item>
-        <el-menu-item index="/tickets">我的票夹</el-menu-item>
-        <el-menu-item index="/my/shares">我的分享</el-menu-item>
-        <el-menu-item index="/achievements">我的成就</el-menu-item>
-      </el-menu>
-
-      <el-button type="danger" plain class="logout-btn" @click="handleLogout">退出登录</el-button>
-    </div>
-
-    <div class="main-content">
+  <CommunityPage active="">
+    <div class="profile-page">
       <el-card v-loading="loading">
         <div class="card-head">
           <div>
-            <h2>账号设置</h2>
-            <p class="hint">完善昵称、简介和兴趣信息，方便在社区中展示和匹配内容。</p>
+            <h2>个人资料</h2>
+            <p class="hint">这里是你的账号资料设置，可修改昵称、简介和兴趣标签。</p>
           </div>
           <el-button @click="loadProfile" :loading="loading">刷新</el-button>
         </div>
@@ -34,109 +19,135 @@
           class="mb16"
         />
 
-        <el-form label-width="100px" class="profile-form" :model="form">
+        <el-form ref="formRef" :model="profile" :rules="rules" label-width="88px" class="profile-form">
+          <el-form-item label="头像">
+            <div class="avatar-row">
+              <el-avatar :size="72" :src="profile.avatar || undefined" class="profile-avatar">{{ avatarText }}</el-avatar>
+              <div class="avatar-actions">
+                <input ref="avatarInput" type="file" accept="image/*" class="hidden-file" @change="onAvatarChange" />
+                <el-button @click="triggerAvatar">上传图片</el-button>
+                <el-button v-if="profile.avatar" text @click="clearAvatar">移除头像</el-button>
+                <div class="muted">支持 jpg/png/webp，小图效果更好。</div>
+              </div>
+            </div>
+          </el-form-item>
+
           <el-form-item label="用户名">
-            <el-input :model-value="profile.username" disabled />
+            <el-input v-model="profile.username" disabled />
           </el-form-item>
-          <el-form-item label="用户昵称">
-            <el-input v-model="form.nickname" maxlength="50" show-word-limit placeholder="请输入昵称" />
+
+          <el-form-item label="昵称" prop="nickname">
+            <el-input v-model="profile.nickname" maxlength="100" show-word-limit placeholder="输入昵称" />
           </el-form-item>
-          <el-form-item label="个人简介">
+
+          <el-form-item label="个人简介" prop="bio">
             <el-input
-              v-model="form.bio"
+              v-model="profile.bio"
               type="textarea"
               :rows="4"
               maxlength="500"
               show-word-limit
-              placeholder="介绍一下自己吧"
+              placeholder="介绍一下自己"
             />
           </el-form-item>
+
           <el-form-item label="兴趣标签">
-            <el-select
-              v-model="form.interests"
-              multiple
-              filterable
-              collapse-tags
-              collapse-tags-tooltip
-              placeholder="选择你感兴趣的内容"
-              class="full-width"
-            >
-              <el-option
-                v-for="item in interestOptions"
-                :key="item.id"
-                :label="item.name"
-                :value="item.id"
-              />
-            </el-select>
+            <div class="interest-wrap">
+              <el-select
+                v-model="selectedInterestIds"
+                multiple
+                filterable
+                collapse-tags
+                collapse-tags-tooltip
+                placeholder="选择兴趣标签"
+                class="interest-select"
+              >
+                <el-option
+                  v-for="item in interestOptions"
+                  :key="item.id"
+                  :label="item.name"
+                  :value="item.id"
+                />
+              </el-select>
+              <div class="selected-tags">
+                <el-tag v-for="tag in selectedInterests" :key="tag.id" class="tag" effect="plain">{{ tag.name }}</el-tag>
+                <span v-if="selectedInterests.length === 0" class="muted">暂未选择兴趣标签</span>
+              </div>
+            </div>
           </el-form-item>
+
           <el-form-item>
-            <el-button type="primary" :loading="saving" @click="handleSave">保存修改</el-button>
+            <el-button type="primary" :loading="saving" @click="handleSave">保存资料</el-button>
           </el-form-item>
         </el-form>
       </el-card>
     </div>
-  </div>
+  </CommunityPage>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import CommunityPage from '../components/CommunityPage.vue'
 import { getUserInfoApi, updateUserInfoApi } from '../api/user'
 import { getInterestListApi } from '../api/interest'
+import { setCachedProfile } from '../utils/user'
 
-const router = useRouter()
-const userId = ref(localStorage.getItem('user_id') || '')
+const formRef = ref()
+const avatarInput = ref(null)
 const loading = ref(false)
 const saving = ref(false)
 const errorMessage = ref('')
 const interestOptions = ref([])
+const selectedInterestIds = ref([])
 
 const profile = reactive({
   username: '',
   nickname: '',
   bio: '',
+  avatar: '',
   interests: []
 })
 
-const form = reactive({
-  nickname: '',
-  bio: '',
-  interests: []
-})
-
-const normalizeProfile = (data) => {
-  const d = data || {}
-  const interests = Array.isArray(d.interests) ? d.interests : []
-  return {
-    username: d.username || '',
-    nickname: d.nickname || '',
-    bio: d.bio || '',
-    interests: interests.map((it) => ({
-      id: Number(it.id ?? it.interestId),
-      name: it.name || it.interestName || ''
-    })).filter((it) => Number.isFinite(it.id))
-  }
+const rules = {
+  nickname: [
+    { required: true, message: '请输入昵称', trigger: 'blur' },
+    { min: 1, max: 100, message: '昵称长度需在 1-100 个字符内', trigger: 'blur' }
+  ],
+  bio: [{ max: 500, message: '个人简介不能超过 500 个字符', trigger: 'blur' }]
 }
 
-const applyProfile = (p) => {
-  profile.username = p.username
-  profile.nickname = p.nickname
-  profile.bio = p.bio
-  profile.interests = p.interests
-  form.nickname = p.nickname
-  form.bio = p.bio
-  form.interests = p.interests.map((it) => it.id)
+const selectedInterests = computed(() => {
+  const map = new Map(interestOptions.value.map((item) => [item.id, item]))
+  return selectedInterestIds.value.map((id) => map.get(id)).filter(Boolean)
+})
+
+const avatarText = computed(() => (profile.nickname || profile.username || '我').slice(0, 1))
+
+const normalizeInterest = (item) => {
+  const id = Number(item?.id ?? item?.interestId ?? item?.InterestId)
+  const name = String(item?.name ?? item?.Name ?? item?.interestName ?? '').trim()
+  if (!Number.isInteger(id) || id <= 0 || !name) return null
+  return { id, name }
+}
+
+const applyProfile = (data) => {
+  profile.username = data?.username || ''
+  profile.nickname = data?.nickname || ''
+  profile.bio = data?.bio || ''
+  profile.avatar = data?.avatar || data?.avatar_url || ''
+  const interests = Array.isArray(data?.interests) ? data.interests.map(normalizeInterest).filter(Boolean) : []
+  profile.interests = interests
+  selectedInterestIds.value = interests.map((item) => item.id)
+  setCachedProfile({ username: profile.username, nickname: profile.nickname, bio: profile.bio, avatar: profile.avatar, interests })
 }
 
 const loadInterests = async () => {
   try {
     const res = await getInterestListApi()
-    const arr = Array.isArray(res?.data) ? res.data : []
-    interestOptions.value = arr
-      .map((it) => ({ id: Number(it.id ?? it.interestId), name: it.name || it.interestName || '' }))
-      .filter((it) => Number.isFinite(it.id) && it.name)
-  } catch {
+    const rows = Array.isArray(res?.data) ? res.data : []
+    interestOptions.value = rows.map(normalizeInterest).filter(Boolean)
+  } catch (e) {
     interestOptions.value = []
   }
 }
@@ -146,129 +157,73 @@ const loadProfile = async () => {
   errorMessage.value = ''
   try {
     const res = await getUserInfoApi()
-    applyProfile(normalizeProfile(res?.data))
-  } catch (error) {
-    errorMessage.value = error?.response?.data?.msg || error?.message || '加载个人信息失败，请稍后重试'
+    applyProfile(res?.data || {})
+  } catch (e) {
+    errorMessage.value = e?.response?.data?.msg || e?.message || '加载个人资料失败，请稍后重试'
   } finally {
     loading.value = false
   }
 }
 
+const triggerAvatar = () => avatarInput.value?.click()
+const clearAvatar = () => { profile.avatar = '' }
+const onAvatarChange = (e) => {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  if (!file.type.startsWith('image/')) { ElMessage.warning('请选择图片文件'); return }
+  if (file.size > 2 * 1024 * 1024) { ElMessage.warning('图片过大，请选择 2MB 以内的图片'); return }
+  const reader = new FileReader()
+  reader.onload = () => { profile.avatar = String(reader.result || '') }
+  reader.readAsDataURL(file)
+}
+
 const handleSave = async () => {
+  if (!formRef.value) return
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid) return
+
   saving.value = true
+  errorMessage.value = ''
   try {
-    const payload = {
-      nickname: form.nickname.trim(),
-      bio: form.bio.trim(),
-      interests: form.interests.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
-    }
-    const res = await updateUserInfoApi(payload)
+    const res = await updateUserInfoApi({
+      nickname: profile.nickname.trim(),
+      bio: profile.bio,
+      avatar: profile.avatar,
+      interests: [...selectedInterestIds.value],
+      interestIds: [...selectedInterestIds.value]
+    })
+    applyProfile(res?.data || { ...profile, interests: selectedInterests.value })
     ElMessage.success(res?.msg || '保存成功')
-    await loadProfile()
-  } catch (error) {
-    // request 拦截器已提示，这里兜底
-    if (!error?.response?.data?.msg && !error?.message) {
-      ElMessage.error('保存失败，请稍后重试')
-    }
+  } catch (e) {
+    const msg = e?.response?.data?.msg || e?.message || '保存失败，请稍后重试'
+    errorMessage.value = msg
+    ElMessage.error(msg)
   } finally {
     saving.value = false
   }
 }
 
-const handleLogout = () => {
-  localStorage.removeItem('token')
-  localStorage.removeItem('user_id')
-  ElMessage.success('已退出登录')
-  router.push('/login')
-}
-
 onMounted(async () => {
-  await Promise.all([loadInterests(), loadProfile()])
+  await loadInterests()
+  await loadProfile()
 })
 </script>
 
 <style scoped>
-.profile-container {
-  display: flex;
-  min-height: 100vh;
-  padding: 20px;
-  box-sizing: border-box;
-  background-color: #f5f7fa;
-  gap: 20px;
-}
-
-.sidebar {
-  width: 250px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  background: #fff;
-  padding: 20px;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
-}
-
-.side-sub {
-  color: #888;
-  font-size: 12px;
-  margin: 4px 0 0;
-  word-break: break-all;
-  text-align: center;
-}
-
-.menu {
-  width: 100%;
-  margin-top: 20px;
-  border-right: none;
-}
-
-.logout-btn {
-  margin-top: 20px;
-  width: 80%;
-}
-
-.main-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 8px;
-}
-
-.card-head h2 {
-  margin: 0;
-}
-
-.hint {
-  color: #888;
-  margin: 8px 0 0;
-  font-size: 13px;
-}
-
-.profile-form {
-  max-width: 640px;
-  margin-top: 16px;
-}
-
-.full-width {
-  width: 100%;
-}
-
-.mb16 {
-  margin-bottom: 16px;
-}
-
-@media (max-width: 900px) {
-  .profile-container {
-    flex-direction: column;
-  }
-  .sidebar {
-    width: auto;
-  }
-}
+.profile-page { max-width: 900px; margin: 0 auto; }
+.card-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 8px; }
+.card-head h2 { margin: 0; color: #303133; }
+.hint { margin: 6px 0 0; color: #909399; font-size: 13px; }
+.mb16 { margin-bottom: 16px; }
+.profile-form { max-width: 720px; margin-top: 10px; }
+.interest-wrap { width: 100%; }
+.interest-select { width: 100%; }
+.selected-tags { margin-top: 10px; min-height: 24px; }
+.tag { margin: 0 8px 8px 0; }
+.muted { color: #909399; font-size: 13px; }
+.avatar-row { display: flex; align-items: center; gap: 16px; }
+.profile-avatar { background: linear-gradient(135deg, #409eff, #7c4dff); color: #fff; font-size: 24px; font-weight: 700; flex-shrink: 0; }
+.avatar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.hidden-file { display: none; }
 </style>

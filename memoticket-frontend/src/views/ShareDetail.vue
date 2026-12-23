@@ -12,9 +12,9 @@
                 <template v-else-if="share">
                     <article class="article-card">
                         <header class="article-head">
-                            <div class="author-avatar" :style="{ background: avatarColor }">{{ avatarText }}</div>
+                            <div class="author-avatar clickable" :style="{ background: avatarColor }" @click="openUser(share.author?.id)">{{ avatarText }}</div>
                             <div class="author-info">
-                                <div class="author-name">{{ authorName }}</div>
+                                <div class="author-name clickable" @click="openUser(share.author?.id)">{{ authorName }}</div>
                                 <div class="author-time">{{ formatDateTime(share.createTime) }}</div>
                             </div>
                             <span v-if="share.interestName" class="interest-chip" :style="interestStyle">
@@ -148,12 +148,12 @@
 
                         <div v-else-if="comments.length" class="comment-list">
                             <div v-for="comment in comments" :key="comment.id" class="comment-item">
-                                <div class="comment-avatar" :style="{ background: commentColor(comment) }">
+                                <div class="comment-avatar clickable" :style="{ background: commentColor(comment) }" @click="openUser(comment.author?.id)">
                                     {{ (comment.author?.nickname || '匿').slice(0, 1) }}
                                 </div>
                                 <div class="comment-body">
                                     <div class="comment-head">
-                                        <span class="comment-name">{{ comment.author?.nickname || '匿名用户' }}</span>
+                                        <span class="comment-name clickable" @click="openUser(comment.author?.id)">{{ comment.author?.nickname || '匿名用户' }}</span>
                                         <span class="comment-time">{{ formatRelativeTime(comment.createTime) }}</span>
                                     </div>
                                     <p class="comment-content">{{ comment.content }}</p>
@@ -183,9 +183,9 @@
                 <div class="side-card">
                     <h3>关于作者</h3>
                     <div class="side-author">
-                        <div class="author-avatar small" :style="{ background: avatarColor }">{{ avatarText }}</div>
+                        <div class="author-avatar small clickable" :style="{ background: avatarColor }" @click="openUser(share.author?.id)">{{ avatarText }}</div>
                         <div>
-                            <div class="author-name">{{ authorName }}</div>
+                            <div class="author-name clickable" @click="openUser(share.author?.id)">{{ authorName }}</div>
                             <div class="author-time">感谢 TA 的真实分享</div>
                         </div>
                     </div>
@@ -221,6 +221,7 @@
     import { ElMessage, ElMessageBox } from 'element-plus'
     import CommunityPage from '../components/CommunityPage.vue'
     import { formatDateTime, formatRelativeTime } from '../utils/format'
+    import { addBrowseHistory } from '../utils/history'
     import {
         createCommentApi,
         deleteShareApi,
@@ -300,6 +301,15 @@
     try {
     const res = await getShareDetailApi(id)
     share.value = res.data || null
+    if (share.value) {
+        addBrowseHistory({
+            type: 'share',
+            id: share.value.id,
+            title: share.value.title,
+            summary: share.value.content || '',
+            interestName: share.value.interest?.name || share.value.interestName || ''
+        })
+    }
     } catch (error) {
     console.error('分享详情加载失败', error)
     detailError.value = '分享加载失败，请检查网络后重试'
@@ -428,6 +438,12 @@
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     }
 
+    const openUser = (userId) => {
+    if (!userId) return
+    const mine = Number(localStorage.getItem('user_id') || 0)
+    router.push(Number(userId) === mine ? '/my-home' : `/user/${userId}`)
+    }
+
     const goEdit = () => {
     if (share.value?.id) {
     router.push(`/share/${share.value.id}/edit`)
@@ -536,6 +552,10 @@
         height: 36px;
         font-size: 15px;
     }
+
+    .clickable { cursor: pointer; }
+    .author-name.clickable:hover,
+    .comment-name.clickable:hover { color: #409eff; }
 
     .author-info {
         flex: 1;

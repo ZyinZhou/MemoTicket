@@ -206,6 +206,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import CommunityPage from '../components/CommunityPage.vue'
+import { addBrowseHistory } from '../utils/history'
 import { getInterestListApi } from '../api/interest'
 import {
     createRecommendationApi,
@@ -344,6 +345,14 @@ const submitForm = async () => {
 const openDetail = async (item) => {
     detail.value = item
     showDetail.value = true
+    addBrowseHistory({
+        type: 'recommendation',
+        id: item.share_id ?? item.id,
+        title: item.title,
+        summary: item.content || '',
+        interestName: item.interestName || item.interest_name || '',
+        shareType: item.shareType ?? item.share_type
+    })
     try {
         const res = await getRecommendationDetailApi(item.share_id)
         if (res.data) {

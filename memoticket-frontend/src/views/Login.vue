@@ -55,6 +55,10 @@
         // 文档写明返回: { code, msg, user_id, token }
         localStorage.setItem('token', res.token)
         localStorage.setItem('user_id', res.user_id)
+        try {
+          const p = await getUserInfoApi()
+          if (p?.data) setCachedProfile(p.data)
+        } catch {}
         
         ElMessage.success('登录成功')
 

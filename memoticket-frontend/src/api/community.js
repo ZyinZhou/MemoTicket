@@ -270,6 +270,7 @@ export const getCommunityOverviewApi = () =>
 export const getFeedListApi = (params = {}) => {
   const query = compactParams({
     interest_id: params.interestId ?? params.interest_id,
+    share_type: params.shareType ?? params.share_type,
     sort: params.sort,
     keyword: params.keyword,
     page: params.page,

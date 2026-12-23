@@ -1,9 +1,9 @@
 <template>
     <article class="share-card" :class="{ clickable }" @click="handleOpen">
         <header class="sc-head">
-            <div class="sc-avatar" :style="{ background: avatarColor }">{{ avatarText }}</div>
+            <div class="sc-avatar clickable" :style="{ background: avatarColor }" @click.stop="openUser">{{ avatarText }}</div>
             <div class="sc-author">
-                <div class="sc-name">{{ authorName }}</div>
+                <div class="sc-name clickable" @click.stop="openUser">{{ authorName }}</div>
                 <div class="sc-time">{{ timeText }}</div>
             </div>
             <span v-if="share.interestName" class="sc-interest" :style="interestStyle">
@@ -124,6 +124,11 @@
     router.push(`/ticket/${props.share.ticket.id}`)
     }
     }
+
+    const openUser = () => {
+    const uid = props.share.author?.id ?? props.share.author?.userId ?? props.share.userId
+    if (uid) router.push(`/user/${uid}`)
+    }
 </script>
 
 <style scoped>
@@ -162,6 +167,15 @@
         font-size: 16px;
         font-weight: 600;
         border-radius: 50%;
+    }
+
+    .sc-avatar.clickable,
+    .sc-name.clickable {
+        cursor: pointer;
+    }
+
+    .sc-name.clickable:hover {
+        color: #409eff;
     }
 
     .sc-author {
