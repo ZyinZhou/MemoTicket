@@ -105,15 +105,15 @@ const defaultElements = computed(() => {
     ]
   }
   if (tpl.value === 'stub') {
-    // 图2：竖版纪念票，主上副下，横向虚线，上下锯齿
+    // 图2：竖版纪念票，主上副下，票夹/作者/类型在上方，日期与地点各占一行，底部为副券条码区
     return [
-      { id:'type', kind:'type', x:8, y:6, w:40, fontSize:12, color:'#8a6a4a', fontFamily:t.fontFamily||'serif', fontWeight:700, align:'left' },
-      { id:'title', kind:'title', x:8, y:18, w:84, fontSize:28, color:main, fontFamily:t.fontFamily||'serif', fontWeight:700, align:t.textAlign||'center' },
-      { id:'content', kind:'content', x:10, y:36, w:80, fontSize:14, color:sub, fontFamily:t.fontFamily||'serif', fontWeight:400, align:t.textAlign||'center' },
-      { id:'date', kind:'date', x:10, y:56, w:35, fontSize:12, color:sub, fontFamily:t.fontFamily||'serif', fontWeight:400, align:'left' },
-      { id:'venue', kind:'venue', x:55, y:56, w:35, fontSize:12, color:sub, fontFamily:t.fontFamily||'serif', fontWeight:400, align:'right' },
-      { id:'folder', kind:'folder', x:10, y:82, w:50, fontSize:12, color:'#7a6a58', fontFamily:t.fontFamily||'serif', fontWeight:400, align:'left' },
-      { id:'author', kind:'author', x:60, y:82, w:30, fontSize:12, color:'#7a6a58', fontFamily:t.fontFamily||'serif', fontWeight:400, align:'right' },
+      { id:'folder', kind:'folder', x:8, y:4, w:84, fontSize:12, color:'#7a6a58', fontFamily:t.fontFamily||'serif', fontWeight:400, align:'left' },
+      { id:'author', kind:'author', x:8, y:10, w:84, fontSize:12, color:'#7a6a58', fontFamily:t.fontFamily||'serif', fontWeight:400, align:'left' },
+      { id:'type', kind:'type', x:8, y:17, w:84, fontSize:12, color:'#8a6a4a', fontFamily:t.fontFamily||'serif', fontWeight:700, align:'left' },
+      { id:'title', kind:'title', x:8, y:23, w:84, fontSize:28, color:main, fontFamily:t.fontFamily||'serif', fontWeight:700, align:t.textAlign||'center' },
+      { id:'content', kind:'content', x:8, y:36, w:84, fontSize:14, color:sub, fontFamily:t.fontFamily||'serif', fontWeight:400, align:t.textAlign||'center' },
+      { id:'date', kind:'date', x:8, y:55, w:84, fontSize:12, color:sub, fontFamily:t.fontFamily||'serif', fontWeight:400, align:'left' },
+      { id:'venue', kind:'venue', x:8, y:61, w:84, fontSize:12, color:sub, fontFamily:t.fontFamily||'serif', fontWeight:400, align:'left' },
     ]
   }
   // postcard => 图1变体：副券左 + 主票右
@@ -128,7 +128,17 @@ const defaultElements = computed(() => {
   ]
 })
 
-const resolvedElements = computed(() => (props.modelValue && props.modelValue.length) ? props.modelValue : defaultElements.value)
+const isLegacyStubLayout = (els) => {
+  if (tpl.value !== 'stub' || !Array.isArray(els) || !els.length) return false
+  const byKind = Object.fromEntries(els.map((e) => [e.kind, e]))
+  return Number(byKind.folder?.y ?? 0) >= 75 && Number(byKind.author?.y ?? 0) >= 75
+}
+const resolvedElements = computed(() => {
+  if (!props.modelValue || !props.modelValue.length || isLegacyStubLayout(props.modelValue)) {
+    return defaultElements.value
+  }
+  return props.modelValue
+})
 
 const resolveText = (el) => {
   const t = props.ticket || {}
@@ -188,16 +198,16 @@ const onUp = () => {
 </script>
 
 <style scoped>
-.ticket-card { position: relative; width: 100%; min-height: 300px; overflow: visible; background: #fffaf2; box-shadow: 0 10px 24px rgba(90,60,30,.10); }
+.ticket-card { position: relative; width: 100%; max-width: 404px; min-height: 300px; margin: 0 auto; overflow: visible; background: #fffaf2; box-shadow: 0 10px 24px rgba(90,60,30,.10); }
 .ticket-card.editable { user-select: none; }
 .ticket-el { position: absolute; white-space: pre-wrap; word-break: break-word; padding: 2px 4px; border-radius: 4px; }
 .ticket-el.selected { outline: 1px dashed #409eff; background: rgba(64,158,255,.06); }
 .resize-hint { position:absolute; right:-2px; top:-18px; font-size:10px; color:#409eff; background:#fff; padding:0 4px; border-radius:4px; border:1px solid #cfe5ff; }
 
-/* 图1：横向门票，宽高约3:1，主票左副券右，竖虚线撕口，左右两端锯齿，上下平直 */
+/* 图1：横向门票，宽高约5:1，主票左副券右，竖虚线撕口，左右两端锯齿，上下平直 */
 .ticket-card.tpl-classic {
-  aspect-ratio: 36 / 10;
-  min-height: 210px;
+  aspect-ratio: 50 / 10;
+  min-height: 180px;
   border-top: 1px solid #e5d7c2;
   border-bottom: 1px solid #e5d7c2;
   background:
@@ -206,10 +216,10 @@ const onUp = () => {
     linear-gradient(#fffaf2, #fffaf2);
   padding: 0 10px;
 }
-/* 图3：长条票，宽高约3.3:1，主左副右窄，竖虚线，仅右端锯齿，上下平直 */
+/* 图3：长条票，宽高约5.2:1，主左副右窄，竖虚线，仅右端锯齿，上下平直 */
 .ticket-card.tpl-film {
-  aspect-ratio: 38 / 10;
-  min-height: 200px;
+  aspect-ratio: 52 / 10;
+  min-height: 170px;
   border-top: 1px solid #ddd2bf;
   border-bottom: 1px solid #ddd2bf;
   border-left: 1px solid #ddd2bf;
@@ -218,11 +228,12 @@ const onUp = () => {
     linear-gradient(#f8f3ea, #f8f3ea);
   padding-right: 10px;
 }
-/* 图2：竖版纪念票，高宽约2:1，主上副下，横向虚线，上下锯齿 */
+/* 图2：竖版纪念票＝横版票根竖过来（宽=横版高 180，高=横版宽 424），主上副下，横向虚线，上下锯齿 */
 .ticket-card.tpl-stub {
-  aspect-ratio: 5 / 8;
-  min-height: 430px;
-  max-width: 340px;
+  box-sizing: border-box;
+  aspect-ratio: 180 / 424;
+  min-height: 424px;
+  max-width: 180px;
   margin: 0 auto;
   border-left: 1px solid #ddd2bf;
   border-right: 1px solid #ddd2bf;
@@ -234,8 +245,8 @@ const onUp = () => {
 }
 /* 变体：副券左 + 主票右，横向门票 */
 .ticket-card.tpl-postcard {
-  aspect-ratio: 36 / 10;
-  min-height: 210px;
+  aspect-ratio: 50 / 10;
+  min-height: 180px;
   border-top: 1px solid #ddd8cf;
   border-bottom: 1px solid #ddd8cf;
   background:
@@ -265,6 +276,6 @@ const onUp = () => {
 .barcode-text { font-size:11px; color:#666; letter-spacing:1px; }
 
 @media (max-width: 700px) {
-  .ticket-card.tpl-stub { max-width: 100%; min-height: 460px; }
+  .ticket-card.tpl-stub { max-width: 180px; min-height: 424px; }
 }
 </style>

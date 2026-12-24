@@ -114,7 +114,7 @@ const ticketElements = (t) => {
   return Array.isArray(els) && els.length ? els : null
 }
 
-const goTicket = (t) => router.push(`/ticket/${t.id}`)
+const goTicket = (t) => router.push({ path: `/ticket/${t.id}`, query: { from: 'show' } })
 const needLogin = () => {
   if (!localStorage.getItem('token')) { ElMessage.warning('请先登录后再点赞'); router.push('/login'); return true }
   return false
@@ -153,7 +153,7 @@ onMounted(load)
 .sub { color:#909399; font-size:13px; }
 .ticket-grid { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; }
 .ticket-grid-item { display:flex; flex-direction:column; gap:8px; }
-.ticket-grid-item :deep(.ticket-card) { min-height: 260px; cursor:pointer; }
+.ticket-grid-item :deep(.ticket-card) { cursor:pointer; }
 .ticket-bottom-bar { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:0 4px; }
 .folder-name { font-size:12px; color:#8a7a68; }
 .like-btn { border:1px solid #f0d6d6; background:#fff; color:#e56a6a; border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; }

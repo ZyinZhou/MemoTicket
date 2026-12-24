@@ -161,13 +161,13 @@ const buildDefaultElements = () => {
   }
   if (form.template === 'stub') {
     return [
-      { id:'type', kind:'type', x:8, y:7, w:40, fontSize:12, color:'#8a6a4a', fontFamily:ff==='default'?'serif':ff, fontWeight:700, align:'left' },
-      { id:'title', kind:'title', x:8, y:18, w:84, fontSize:28, color:main, fontFamily:ff==='default'?'serif':ff, fontWeight:700, align: align==='left'?'center':align },
-      { id:'content', kind:'content', x:10, y:36, w:80, fontSize:14, color:sub, fontFamily:ff==='default'?'serif':ff, fontWeight:400, align: align==='left'?'center':align },
-      { id:'date', kind:'date', x:10, y:56, w:35, fontSize:12, color:sub, fontFamily:ff, fontWeight:400, align:'left' },
-      { id:'venue', kind:'venue', x:55, y:56, w:35, fontSize:12, color:sub, fontFamily:ff, fontWeight:400, align:'right' },
-      { id:'folder', kind:'folder', x:10, y:82, w:50, fontSize:12, color:'#7a6a58', fontFamily:ff, fontWeight:400, align:'left' },
-      { id:'author', kind:'author', x:60, y:82, w:30, fontSize:12, color:'#7a6a58', fontFamily:ff, fontWeight:400, align:'right' },
+      { id:'folder', kind:'folder', x:8, y:4, w:84, fontSize:12, color:'#7a6a58', fontFamily:ff, fontWeight:400, align:'left' },
+      { id:'author', kind:'author', x:8, y:10, w:84, fontSize:12, color:'#7a6a58', fontFamily:ff, fontWeight:400, align:'left' },
+      { id:'type', kind:'type', x:8, y:17, w:84, fontSize:12, color:'#8a6a4a', fontFamily:ff==='default'?'serif':ff, fontWeight:700, align:'left' },
+      { id:'title', kind:'title', x:8, y:23, w:84, fontSize:28, color:main, fontFamily:ff==='default'?'serif':ff, fontWeight:700, align: align==='left'?'center':align },
+      { id:'content', kind:'content', x:8, y:36, w:84, fontSize:14, color:sub, fontFamily:ff==='default'?'serif':ff, fontWeight:400, align: align==='left'?'center':align },
+      { id:'date', kind:'date', x:8, y:55, w:84, fontSize:12, color:sub, fontFamily:ff, fontWeight:400, align:'left' },
+      { id:'venue', kind:'venue', x:8, y:61, w:84, fontSize:12, color:sub, fontFamily:ff, fontWeight:400, align:'left' },
     ]
   }
   // postcard: stub left
@@ -209,7 +209,8 @@ const applyTemplateToElements = (newTpl, oldTpl) => {
   const mapped = base.map(d => {
     const keep = byKindOnly.get(d.kind)
     if (!keep) return d
-    return { ...d, text: keep.text ?? d.text, color: keep.color ?? d.color, fontFamily: keep.fontFamily ?? d.fontFamily, fontSize: keep.fontSize ?? d.fontSize, fontWeight: keep.fontWeight ?? d.fontWeight, align: keep.align ?? d.align }
+    const useBaseLayout = newTpl === 'stub'
+    return { ...d, text: keep.text ?? d.text, color: keep.color ?? d.color, fontFamily: keep.fontFamily ?? d.fontFamily, fontSize: useBaseLayout ? d.fontSize : (keep.fontSize ?? d.fontSize), fontWeight: keep.fontWeight ?? d.fontWeight, align: useBaseLayout ? d.align : (keep.align ?? d.align) }
   })
   // keep custom texts
   const custom = elements.value.filter(e => e.kind === 'custom')
@@ -275,7 +276,9 @@ onMounted(async () => {
           bodyColor: res.data.bodyColor || '#606266', textAlign: res.data.textAlign || 'left'
         })
         const els = res.data?.style?.elements
-        if (Array.isArray(els) && els.length) elements.value = els
+        const byKind = Object.fromEntries((Array.isArray(els) ? els : []).map((e) => [e.kind, e]))
+        const legacyStub = form.template === 'stub' && Number(byKind.folder?.y ?? 0) >= 75 && Number(byKind.author?.y ?? 0) >= 75
+        if (Array.isArray(els) && els.length && !legacyStub) elements.value = els
         if (form.folderName && !folderOptions.value.includes(form.folderName)) folderOptions.value.push(form.folderName)
       }
     } catch (error) {

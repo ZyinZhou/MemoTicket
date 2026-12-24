@@ -109,10 +109,12 @@ import { getMySharesApi } from '../api/community'
 import { getTeamActivitiesApi } from '../api/team'
 import { getAchievementListApi } from '../api/achievement'
 import { getTicketListApi, getTicketFoldersApi, createTicketFolderApi } from '../api/ticket'
+import { getInterestListApi } from '../api/interest'
 import { avatarText as getAvatarText, avatarUrl as getAvatarUrl, setCachedProfile } from '../utils/user'
 
 const router = useRouter()
 const loading = ref(false)
+const interests = ref([])
 const activeTab = ref('shares')
 const profile = ref({ username: '', nickname: '', bio: '', interests: [] })
 const myShares = ref([])
@@ -204,8 +206,21 @@ const formatTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '')
 const openFolder = (name) => router.push({ path: '/tickets', query: { folder: name } })
 const createFolder = async () => {
   try {
-    const { value } = await ElMessageBox.prompt('请输入新票夹名称', '新建票夹', { confirmButtonText: '创建', cancelButtonText: '取消', inputPattern: /\S+/, inputErrorMessage: '票夹名称不能为空' })
-    await createTicketFolderApi({ folderName: value.trim(), isPublic: false })
+    const { value: nameVal } = await ElMessageBox.prompt('请输入新票夹名称', '新建票夹', { confirmButtonText: '下一步', cancelButtonText: '取消', inputPattern: /\S+/, inputErrorMessage: '票夹名称不能为空' })
+    const name = String(nameVal || '').trim()
+    const isPublic = await ElMessageBox.confirm('请选择票夹可见性（创建时可设置）', '票夹可见性', {
+      confirmButtonText: '公开', cancelButtonText: '私密', type: 'info'
+    })
+    let interestId = null
+    if (interests.value.length) {
+      const options = interests.value.map(i => `${i.id}:${i.name}`).join('\n')
+      const { value: iv } = await ElMessageBox.prompt('可选：输入关联兴趣ID（留空则不关联）\n' + options, '关联兴趣', {
+        confirmButtonText: '创建', cancelButtonText: '跳过并创建', inputPlaceholder: '例如 1', distinguishCancelAndClose: true
+      }).catch((e) => { if (e === 'cancel' || e === 'close') return { value: '' }; throw e })
+      const raw = String(iv || '').trim()
+      if (raw) interestId = Number(raw)
+    }
+    await createTicketFolderApi({ folderName: name, isPublic, interestId })
     ElMessage.success('票夹已创建')
     const f = await getTicketFoldersApi(); ticketFolders.value = f?.data || []
   } catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e?.msg || e?.response?.data?.msg || '创建失败') }
@@ -219,7 +234,10 @@ const goShare = (s) => {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  try { const ir = await getInterestListApi(); interests.value = Array.isArray(ir?.data) ? ir.data : (Array.isArray(ir) ? ir : []) } catch { interests.value = [] }
+  await load()
+})
 </script>
 
 <style scoped>
