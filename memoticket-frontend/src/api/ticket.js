@@ -9,6 +9,7 @@ export const deleteTicketApi = (id) => request.delete(`/api/tickets/${id}`)
 
 export const getTicketFoldersApi = (userId) => request.get('/api/ticket-folders', { params: userId ? { userId } : {} })
 export const createTicketFolderApi = (data) => request.post('/api/ticket-folders', data)
+export const deleteTicketFolderApi = (folderName) => request.delete('/api/ticket-folders', { data: { folderName } })
 export const updateTicketFolderVisibilityApi = (folderName, isPublic) =>
   request.put('/api/ticket-folders/visibility', { folderName, isPublic })
 export const getTicketsInFolderApi = (folderName) =>

@@ -598,8 +598,6 @@ def get_ticket_detail(ticket_id):
         ticket = Ticket.from_row(row)
         if ticket.user_id != user_id and not ticket.is_public:
             return jsonify({"code": 403, "msg": "无权查看该票根"}), 403
-        if error_response:
-            return error_response
 
         interest_map = load_ticket_interests(cursor, [ticket.ticket_id])
         item = ticket.to_dict()
@@ -756,20 +754,76 @@ def create_ticket_folder():
     if isinstance(raw_public, str):
         raw_public = raw_public.strip().lower() in ('1', 'true', 'yes', 'on', '公开')
     is_public = bool(raw_public)
+    interest_id = data.get('interestId')
+    if interest_id in ('', None):
+        interest_id = None
+    else:
+        try:
+            interest_id = int(interest_id)
+        except Exception:
+            return jsonify({"code": 400, "msg": "兴趣ID无效"}), 400
     conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
         _, _, has_folders_table = ticket_like_columns(cursor)
-        if has_folders_table:
-            cursor.execute("SELECT 1 FROM dbo.TicketFolders WHERE UserId=? AND FolderName=?", (user_id, folder_name))
-            if not cursor.fetchone():
+        if not has_folders_table:
+            return jsonify({"code": 400, "msg": "票夹功能尚未迁移"}), 400
+        cursor.execute("SELECT 1 FROM dbo.TicketFolders WHERE UserId=? AND FolderName=?", (user_id, folder_name))
+        if not cursor.fetchone():
+            if interest_id is not None:
+                cursor.execute("SELECT 1 FROM dbo.Interests WHERE InterestId=?", (interest_id,))
+                if not cursor.fetchone():
+                    return jsonify({"code": 400, "msg": "存在无效的兴趣ID：" + str(interest_id)}), 400
+            has_interest = column_exists(cursor, 'TicketFolders', 'InterestId')
+            if has_interest:
+                cursor.execute(
+                    "INSERT INTO dbo.TicketFolders (UserId, FolderName, IsPublic, InterestId) VALUES (?, ?, ?, ?)",
+                    (user_id, folder_name, 1 if is_public else 0, interest_id)
+                )
+            else:
                 cursor.execute(
                     "INSERT INTO dbo.TicketFolders (UserId, FolderName, IsPublic) VALUES (?, ?, ?)",
                     (user_id, folder_name, 1 if is_public else 0)
                 )
         conn.commit()
-        return jsonify({"code": 200, "msg": "创建成功", "data": {"name": folder_name, "isPublic": is_public, "ticketCount": 0}}), 200
+        return jsonify({"code": 200, "msg": "创建成功", "data": {"name": folder_name, "isPublic": is_public, "ticketCount": 0, "interestId": interest_id}}), 200
+    except Exception as e:
+        if conn: conn.rollback()
+        return jsonify({"code": 500, "msg": str(e)}), 500
+    finally:
+        if conn: conn.close()
+
+
+@ticket_bp.route('/api/ticket-folders', methods=['DELETE'])
+def delete_ticket_folder():
+    user_id = get_current_user_id()
+    if user_id is None:
+        return jsonify({"code": 401, "msg": "未登录或登录已过期"}), 401
+    data = get_json_body()
+    error, folder_name = normalize_folder_name(data.get('folderName') or data.get('name'))
+    if error:
+        return jsonify({"code": 400, "msg": error}), 400
+    if folder_name == '默认票夹':
+        return jsonify({"code": 400, "msg": "默认票夹不能删除"}), 400
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        has_folder, _ = ticket_folder_columns(cursor)
+        _, has_folder_likes, has_folders_table = ticket_like_columns(cursor)
+        # 将该票夹下的票根迁移到默认票夹
+        if has_folder:
+            cursor.execute(
+                "UPDATE Tickets SET FolderName=N'默认票夹' WHERE UserId=? AND FolderName=?",
+                (user_id, folder_name)
+            )
+        if has_folders_table:
+            cursor.execute("DELETE FROM dbo.TicketFolders WHERE UserId=? AND FolderName=?", (user_id, folder_name))
+        if has_folder_likes:
+            cursor.execute("DELETE FROM dbo.TicketFolderLikes WHERE OwnerUserId=? AND FolderName=?", (user_id, folder_name))
+        conn.commit()
+        return jsonify({"code": 200, "msg": "删除成功"}), 200
     except Exception as e:
         if conn: conn.rollback()
         return jsonify({"code": 500, "msg": str(e)}), 500
@@ -810,6 +864,12 @@ def list_ticket_folders():
         data = list(names.values())
         if target_id != viewer_id:
             data = [d for d in data if d.get('isPublic')]
+        if has_folders_table:
+            cursor.execute("SELECT FolderName, InterestId FROM dbo.TicketFolders WHERE UserId=?", (target_id,))
+            for r in cursor.fetchall():
+                for d in data:
+                    if d['name'] == r.FolderName:
+                        d['interestId'] = r.InterestId
         if has_folder_likes:
             for d in data:
                 cursor.execute("SELECT COUNT(*) FROM dbo.TicketFolderLikes WHERE OwnerUserId=? AND FolderName=?", (target_id, d['name']))

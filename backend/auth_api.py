@@ -1,4 +1,5 @@
 from flask import Blueprint, request, jsonify
+import os
 import pyodbc
 from passlib.hash import pbkdf2_sha256
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
@@ -12,10 +13,11 @@ serializer = URLSafeTimedSerializer(SECRET_KEY)
 
 DB_CONFIG = (
     'DRIVER={ODBC Driver 17 for SQL Server};'
-    'SERVER=localhost\\SQLEXPRESS;'
+    'SERVER=localhost;'
     'DATABASE=InterestDB;'
     'UID=sa;'
-    'PWD=JohnTitor488;'
+    f'PWD={os.environ["MEMOTICKET_DB_PASSWORD"]};'
+    'TrustServerCertificate=yes;'
 )
 
 def get_db_connection():

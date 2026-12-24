@@ -105,3 +105,11 @@ BEGIN
     );
 END
 GO
+
+
+IF COL_LENGTH('dbo.TicketFolders', 'InterestId') IS NULL
+BEGIN
+    ALTER TABLE dbo.TicketFolders
+    ADD InterestId INT NULL;
+END
+GO
