@@ -8,6 +8,10 @@ export const getTeamActivityDetailApi = activityId => request.get(`/api/activiti
 
 export const createTeamActivityApi = payload => request.post('/api/activities', payload)
 
+export const updateTeamActivityApi = (activityId, payload) => request.put(`/api/activities/${activityId}`, payload)
+
+export const deleteTeamActivityApi = activityId => request.delete(`/api/activities/${activityId}`)
+
 export const applyTeamActivityApi = activityId => request.post(`/api/activities/${activityId}/applications`)
 
 export const withdrawTeamActivityApi = activityId => request.delete(`/api/activities/${activityId}/applications`)

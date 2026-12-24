@@ -144,9 +144,23 @@
                     </el-tag>
                     <div class="detail-footer-actions">
                         <el-button @click="showDetail = false">关闭</el-button>
-                        <el-button v-if="isDetailOwner" type="primary" plain @click="openApplications">
-                            管理申请
-                        </el-button>
+                        <template v-if="isDetailOwner">
+                            <el-button type="primary" plain @click="openApplications">
+                                管理申请
+                            </el-button>
+                            <el-button
+                                v-if="currentDetail.status !== '已关闭'"
+                                type="warning"
+                                plain
+                                :loading="isUpdating"
+                                @click="closeCurrent"
+                            >
+                                取消活动
+                            </el-button>
+                            <el-button type="danger" plain :loading="isDeleting" @click="deleteCurrent">
+                                删除活动
+                            </el-button>
+                        </template>
                         <el-button v-else-if="!isLoggedIn" type="primary" @click="goLogin">
                             登录后报名
                         </el-button>
@@ -289,10 +303,10 @@
 <script setup>
     import { computed, onMounted, ref } from 'vue'
     import { useRoute, useRouter } from 'vue-router'
-    import { ElMessage } from 'element-plus'
+    import { ElMessage, ElMessageBox } from 'element-plus'
     import CommunityPage from '../components/CommunityPage.vue'
     import { getInterestListApi } from '../api/interest'
-    import { createTeamActivityApi, getTeamActivitiesApi, getTeamActivityDetailApi, applyTeamActivityApi, withdrawTeamActivityApi, getTeamApplicationsApi, reviewTeamApplicationApi } from '../api/team'
+    import { createTeamActivityApi, updateTeamActivityApi, deleteTeamActivityApi, getTeamActivitiesApi, getTeamActivityDetailApi, applyTeamActivityApi, withdrawTeamActivityApi, getTeamApplicationsApi, reviewTeamApplicationApi } from '../api/team'
 
     const route = useRoute()
     const router = useRouter()
@@ -306,6 +320,8 @@
     const showDetail = ref(false)
     const showPublish = ref(false)
     const isSaving = ref(false)
+    const isUpdating = ref(false)
+    const isDeleting = ref(false)
     const currentDetail = ref(null)
 
     const isApplying = ref(false)
@@ -463,6 +479,50 @@
     const openApplications = async () => {
     showApplications.value = true
     await fetchApplications()
+    }
+
+    const closeCurrent = async () => {
+    if (!currentDetail.value) return
+    try {
+    await ElMessageBox.confirm('确定取消该组队活动吗？取消后状态为「已关闭」，其他人不能再报名，且不可再修改。', '取消活动', {
+    type: 'warning', confirmButtonText: '确定取消', cancelButtonText: '返回'
+    })
+    } catch (e) {
+    if (e === 'cancel' || e === 'close') return
+    }
+    isUpdating.value = true
+    try {
+    await updateTeamActivityApi(currentDetail.value.id, { status: '已关闭' })
+    ElMessage.success('活动已取消')
+    showDetail.value = false
+    await fetchActivities()
+    } catch (error) {
+    ElMessage.error(error?.response?.data?.msg || error?.msg || '取消活动失败')
+    } finally {
+    isUpdating.value = false
+    }
+    }
+
+    const deleteCurrent = async () => {
+    if (!currentDetail.value) return
+    try {
+    await ElMessageBox.confirm('确定删除该组队活动吗？该活动的报名记录也会一并删除，且不可恢复。', '删除活动', {
+    type: 'warning', confirmButtonText: '删除', cancelButtonText: '返回'
+    })
+    } catch (e) {
+    if (e === 'cancel' || e === 'close') return
+    }
+    isDeleting.value = true
+    try {
+    await deleteTeamActivityApi(currentDetail.value.id)
+    ElMessage.success('活动已删除')
+    showDetail.value = false
+    await fetchActivities()
+    } catch (error) {
+    ElMessage.error(error?.response?.data?.msg || error?.msg || '删除活动失败')
+    } finally {
+    isDeleting.value = false
+    }
     }
 
     const reviewApplication = async (application, status) => {

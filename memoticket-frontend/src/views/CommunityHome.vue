@@ -81,7 +81,7 @@
               <span class="sub-link" @click="goFeed()">更多</span>
             </div>
             <div class="share-list">
-              <ShareCard v-for="item in shares" :key="'s-'+item.id" :share="item" @click="goDetail" />
+              <ShareCard v-for="item in shares" :key="'s-'+item.id" :share="item" />
               <el-empty v-if="!loading && !shares.length" description="还没有分享，来发布第一条吧" :image-size="90" />
             </div>
           </div>
