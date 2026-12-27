@@ -16,13 +16,14 @@
 | 6 | `community_post_schema.sql` | 社区动态 `CommunityPosts`，外键引用 `Tickets` | 3（必须先有 `Tickets`） |
 | 7 | `achievement_schema.sql` | 成就定义 `Achievements`、用户成就解锁记录 `UserAchievements`，并写入 8 个成就定义 | 1（`Users`） |
 | 8 | `achievement_backfill.sql` | 为**已有业务数据**补写成就解锁记录（历史用户不会自动解锁），按与后端一致的门槛判定，只补不改不删 | 7（成就表已建） |
+| 9 | `ticket_folder_migration.sql` | 票夹与公开设置：`Tickets` 补 `FolderName`、`IsPublic`、`Template`、`BgImage`、`FontFamily`、`TitleColor`、`BodyColor`、`TextAlign`、`StyleJson` 共 9 列，新建 `TicketFolders`、`TicketLikes`、`TicketFolderLikes` 三表，并把 `Users.AvatarUrl` 放宽为 `NVARCHAR(MAX)` | 3（`Tickets`）、1（`Users`） |
 
 `team_test_data.sql`、`ticket_test_data.sql` 是手工联调用的示例数据，**不要放进初始化流程**，重复执行会产生重复记录，详见第 7 节。
 
-执行完 7 个脚本后，库内应有 15 张表：
-`Users`、`Interests`、`UserInterests`、`Tickets`、`TicketInterests`、`Shares`、`ShareRatings`、`ShareLikes`、`ShareFavorites`、`ShareComments`、`CommunityPosts`、`TeamActivities`、`TeamActivityApplications`、`Achievements`、`UserAchievements`。
+执行完 9 个脚本后，库内应有 18 张表：
+`Users`、`Interests`、`UserInterests`、`Tickets`、`TicketInterests`、`Shares`、`ShareRatings`、`ShareLikes`、`ShareFavorites`、`ShareComments`、`CommunityPosts`、`TeamActivities`、`TeamActivityApplications`、`Achievements`、`UserAchievements`、`TicketFolders`、`TicketLikes`、`TicketFolderLikes`。
 
-第 8 个 `achievement_backfill.sql` 不建表，只补数据：新库没有用户时执行它没有任何影响，可以安全跑。
+第 8 个 `achievement_backfill.sql` 不建表，只补数据：新库没有用户时执行它没有任何影响，可以安全跑。第 9 个 `ticket_folder_migration.sql` 既补列又建表，空库和旧库都能执行。
 
 ## 2. 执行方式
 
@@ -43,15 +44,17 @@ sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\update_shares.sql
 sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\community_post_schema.sql
 sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\achievement_schema.sql
 sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\achievement_backfill.sql
+sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\ticket_folder_migration.sql
 ```
 
 `-f 65001` 不能省。脚本里有中文注释，sqlcmd 默认按本地代码页读取 UTF-8 文件，会把注释末尾和下一行拼在一起，导致语句被当成注释、报出“数据库已存在”之类的假错误。
 
 ## 3. 重复执行
 
-- 8 个脚本都可在同一个库上反复执行：库、表、列、索引、外键、默认值都先判断是否存在。
+- 9 个脚本都可在同一个库上反复执行：库、表、列、索引、外键、默认值都先判断是否存在。
 - `init.sql` 的 8 个内置兴趣、`achievement_schema.sql` 的 8 个成就定义均按唯一键去重，重复执行不会产生重复行。
 - `achievement_backfill.sql` 只插入缺少的解锁记录（`NOT EXISTS` + 唯一约束兜底），重复执行不会重复解锁。
+- `ticket_folder_migration.sql` 的加列、建表都用 `IF COL_LENGTH` / `IF OBJECT_ID` 判断，`Users.AvatarUrl` 放宽只在当前仍是 1000 字时才执行，重复执行无副作用。
 - 重复执行不会删除或覆盖业务数据；`update_shares.sql` 里唯一的 `UPDATE` 只回填 `TokenNonce IS NULL` 的用户和 `IsPreset` 缺失的历史兴趣。
 
 ## 4. 验证是否执行成功
@@ -62,9 +65,13 @@ SELECT COUNT(*) FROM sys.tables WHERE name IN
   ('Users','Interests','UserInterests','Tickets','TicketInterests','Shares',
    'ShareRatings','ShareLikes','ShareFavorites','ShareComments',
    'CommunityPosts','TeamActivities','TeamActivityApplications',
-   'Achievements','UserAchievements');  -- 应为 15
+   'Achievements','UserAchievements','TicketFolders','TicketLikes','TicketFolderLikes');  -- 应为 18
 SELECT COUNT(*) FROM dbo.Achievements;                   -- 应为 8
 SELECT COUNT(*) FROM dbo.UserAchievements;               -- 回填后 = 满足门槛的用户数×门槛数
+-- 票根 9 个新列是否齐全
+SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Tickets')
+  AND name IN ('FolderName','IsPublic','Template','BgImage','FontFamily',
+               'TitleColor','BodyColor','TextAlign','StyleJson');  -- 应为 9
 ```
 
 回填是否漏人，直接按规则对账（以票根达人为例，两边数量应一致）：
@@ -81,6 +88,8 @@ WHERE a.Code = N'TICKET_MASTER';
 两条结果不相等，说明 `achievement_backfill.sql` 还没执行过或中途失败，重跑一次即可。
 
 ## 5. 旧库升级（已有数据的库）
+
+如果有票夹、公开设置、票根展示相关接口报“列名无效”或查不到票夹，说明库还没执行 `ticket_folder_migration.sql`（清单第 9 项）。先跑它，再处理成就；两个都可重复执行，顺序不冲突。
 
 成就功能是后加的，接口只在业务动作成功时写解锁记录（`backend/achievement_service.py`），所以**功能上线前就存在的票根、分享、组队不会自动解锁**，成就页会显示“未解锁”。已有数据的库按下面顺序补：
 
@@ -155,5 +164,6 @@ ALTER DATABASE InterestDB SET MULTI_USER;
 
 - 脚本只建表结构，不建数据库登录账号；连接串由后端读取环境变量 `MEMOTICKET_DB_PASSWORD`。
 - 这些脚本只增不删，但**不要**在已有业务数据的库上手工改列类型，先备份再操作。
+- `ticket_folder_migration.sql` 会把 `Users.AvatarUrl` 从 `NVARCHAR(1000)` 放宽到 `NVARCHAR(MAX)`，已放宽的库会自动跳过，不会重复执行。
 - 成就记录与用户的联动：`UserAchievements` 对 `Users` 是 `ON DELETE CASCADE`，对 `Achievements` 是普通外键（删除被引用的成就定义会被阻断）。当前结构下删除用户会先被 `Tickets` 等外键挡住，级联只在用户本身可删时生效。
 - 详细核查与可重复执行验证结论见 `docs/数据库脚本核查与可重复执行验证记录.md`、`docs/成就库脚本与旧数据回填验证记录.md`。
