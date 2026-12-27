@@ -148,6 +148,7 @@
     const editShare = (share) => router.push(`/share/${share.id}/edit`)
 
     const removeShare = async (share) => {
+    if (removingId.value !== null) return
     removingId.value = share.id
     try {
     const res = await deleteShareApi(share.id)
@@ -162,6 +163,7 @@
     await fetchList()
     } catch (error) {
     console.error('删除分享失败', error)
+    ElMessage.error('删除失败，请检查网络后重试')
     } finally {
     removingId.value = null
     }

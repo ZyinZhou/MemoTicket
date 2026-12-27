@@ -99,8 +99,10 @@
                             </button>
 
                             <div v-if="isOwner" class="owner-actions">
-                                <el-button size="small" @click="goEdit">编辑分享</el-button>
-                                <el-button size="small" type="danger" plain @click="handleDelete">删除</el-button>
+                                <el-button size="small" :disabled="deleting" @click="goEdit">编辑分享</el-button>
+                                <el-button size="small" type="danger" plain :loading="deleting" @click="handleDelete">
+                                    {{ deleting ? '删除中…' : '删除' }}
+                                </el-button>
                             </div>
                         </footer>
                     </article>
@@ -243,6 +245,7 @@
     const commentSubmitting = ref(false)
     const likeSubmitting = ref(false)
     const favoriteSubmitting = ref(false)
+    const deleting = ref(false)
     const commentsRef = ref(null)
     const isLoggedIn = ref(Boolean(localStorage.getItem('token')))
 
@@ -435,7 +438,7 @@
     }
 
     const handleDelete = async () => {
-    if (!share.value) return
+    if (!share.value || deleting.value) return
 
     try {
     await ElMessageBox.confirm('删除后这条分享和它的评论都会被移除，且无法恢复。', '删除分享', {
@@ -447,6 +450,7 @@
     return
     }
 
+    deleting.value = true
     try {
     const res = await deleteShareApi(share.value.id)
     if (res.data === false) {
@@ -457,6 +461,9 @@
     router.replace('/my/shares')
     } catch (error) {
     console.error('删除分享失败', error)
+    ElMessage.error('删除失败，请检查网络后重试')
+    } finally {
+    deleting.value = false
     }
     }
 

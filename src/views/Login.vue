@@ -55,6 +55,7 @@
         // 文档写明返回: { code, msg, user_id, token }
         localStorage.setItem('token', res.token)
         localStorage.setItem('user_id', res.user_id)
+        localStorage.setItem('nickname', loginForm.username)
         
         ElMessage.success('登录成功')
 

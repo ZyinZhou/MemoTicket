@@ -6,11 +6,13 @@
                 <h1>我的成就</h1>
                 <p>每一次记录和分享，都会在这里留下一枚徽章。</p>
             </div>
-            <el-button :loading="loading" @click="loadAchievements">刷新</el-button>
+            <el-button :loading="loading || refreshing" @click="refreshAchievements">
+                {{ refreshing ? '刷新中…' : '刷新' }}
+            </el-button>
         </div>
 
         <!-- 加载状态 -->
-        <template v-if="loading">
+        <template v-if="loading && !loaded">
             <div class="skeleton-summary">
                 <el-skeleton :rows="3" animated />
             </div>
@@ -21,10 +23,12 @@
             </div>
         </template>
 
-        <!-- 错误状态 -->
-        <div v-else-if="errorMessage" class="state-box">
+        <!-- 错误状态（首次加载失败） -->
+        <div v-else-if="errorMessage && !achievements.length" class="state-box">
             <el-empty :description="errorMessage" :image-size="110">
-                <el-button type="primary" :loading="loading" @click="loadAchievements">重新加载</el-button>
+                <el-button type="primary" :loading="loading || refreshing" @click="refreshAchievements">
+                    重新加载
+                </el-button>
             </el-empty>
         </div>
 
@@ -37,6 +41,20 @@
         </div>
 
         <template v-else>
+            <!-- 刷新失败时保留旧数据，并给出可重试的提示 -->
+            <el-alert
+                v-if="errorMessage"
+                class="refresh-error"
+                type="warning"
+                show-icon
+                :closable="false"
+                :title="errorMessage"
+            >
+                <el-button link type="primary" :loading="refreshing" @click="refreshAchievements">
+                    重试
+                </el-button>
+            </el-alert>
+
             <!-- 进度概览 -->
             <section class="summary-card">
                 <div class="summary-left">
@@ -46,7 +64,9 @@
                         <strong>{{ stats.unlocked }}</strong>
                         <span>/ {{ stats.total }}</span>
                     </div>
-                    <div class="summary-sub">已解锁成就 · 完成度 {{ stats.completionRate }}%</div>
+                    <div class="summary-sub">
+                        已解锁成就 · 完成度 {{ stats.completionRate }}% · 已获得 {{ stats.points }} 积分
+                    </div>
                     <el-progress
                         :percentage="stats.completionRate"
                         :stroke-width="10"
@@ -79,6 +99,7 @@
                         type="button"
                         class="filter-tab"
                         :class="{ active: filter === tab.value }"
+                        :aria-pressed="filter === tab.value"
                         @click="filter = tab.value"
                     >
                         {{ tab.label }}
@@ -114,23 +135,25 @@
 
                     <p class="ach-desc">{{ item.description || '完成指定条件即可解锁' }}</p>
 
-                    <div v-if="item.unlocked" class="ach-foot unlocked-foot">
-                        <span class="unlock-time">
-                            🔓 {{ item.unlockedAt ? formatDateTime(item.unlockedAt) : '已解锁' }}
-                        </span>
-                        <span v-if="item.points" class="ach-points">+{{ item.points }} 积分</span>
-                    </div>
-                    <div v-else class="ach-foot">
+                    <div class="ach-foot">
                         <div class="progress-row">
-                            <span>当前进度</span>
-                            <strong>{{ item.progressCurrent }} / {{ item.progressTarget }}</strong>
+                            <span :class="{ done: item.unlocked }">
+                                {{ item.unlocked ? '已达成' : '当前进度' }}
+                            </span>
+                            <strong :class="{ done: item.unlocked }">{{ progressText(item) }}</strong>
                         </div>
                         <el-progress
                             :percentage="progressPercent(item)"
                             :stroke-width="6"
                             :show-text="false"
-                            color="#0b6fb8"
+                            :color="item.unlocked ? '#2e9e6b' : '#0b6fb8'"
                         />
+                        <div v-if="item.unlocked" class="unlocked-foot">
+                            <span class="unlock-time">
+                                🔓 {{ item.unlockedAt ? formatDateTime(item.unlockedAt) : '已解锁' }}
+                            </span>
+                            <span v-if="item.points" class="ach-points">+{{ item.points }} 积分</span>
+                        </div>
                     </div>
                 </article>
             </div>
@@ -148,6 +171,7 @@
 <script setup>
     import { computed, onMounted, ref } from 'vue'
     import { useRouter } from 'vue-router'
+    import { ElMessage } from 'element-plus'
     import CommunityPage from '../components/CommunityPage.vue'
     import { getAchievementsApi } from '../api/achievement'
     import { formatDateTime } from '../utils/format'
@@ -155,6 +179,8 @@
     const router = useRouter()
 
     const loading = ref(false)
+    const refreshing = ref(false)
+    const loaded = ref(false)
     const errorMessage = ref('')
     const achievements = ref([])
     const filter = ref('all')
@@ -205,38 +231,75 @@
 
     const tierClass = (tier) => `tier-${String(tier || 'bronze').toLowerCase()}`
 
+    const progressCurrent = (item) => {
+        const value = Number(item.progressCurrent)
+        return Number.isFinite(value) && value > 0 ? value : 0
+    }
+
+    const progressTarget = (item) => {
+        const value = Number(item.progressTarget)
+        return Number.isFinite(value) && value > 0 ? value : 1
+    }
+
+    const progressText = (item) => {
+        const current = progressCurrent(item)
+        const target = progressTarget(item)
+        const displayCurrent = item.unlocked ? Math.max(current, target) : Math.min(current, target)
+        return `${displayCurrent} / ${target}`
+    }
+
     const progressPercent = (item) => {
         if (item.unlocked) return 100
-        const target = Number(item.progressTarget) || 0
-        const current = Number(item.progressCurrent) || 0
-        if (!target) return 0
+        const target = progressTarget(item)
+        const current = progressCurrent(item)
         return Math.min(100, Math.max(0, Math.round((current / target) * 100)))
     }
 
     let requestSeq = 0
 
-    const loadAchievements = async () => {
+    const describeError = (error) => {
+        const status = error?.response?.status
+        if (status === 404) return '成就服务暂未开放，请稍后再试'
+        if (!error?.response) return '无法连接成就服务，请检查网络后重试'
+        return '成就加载失败，请稍后重试'
+    }
+
+    const loadAchievements = async ({ refresh = false } = {}) => {
+        if (refresh && (loading.value || refreshing.value)) return
         const seq = ++requestSeq
-        loading.value = true
+        if (refresh) {
+            refreshing.value = true
+        } else {
+            loading.value = true
+        }
         errorMessage.value = ''
         try {
             const res = await getAchievementsApi()
             if (seq !== requestSeq) return
             const data = res.data || {}
             achievements.value = Array.isArray(data.list) ? data.list : []
+            loaded.value = true
+            if (refresh) {
+                ElMessage.success('成就已刷新')
+            }
         } catch (error) {
             if (seq !== requestSeq) return
             console.error('成就加载失败', error)
-            achievements.value = []
-            errorMessage.value = '成就加载失败，请检查网络后重试'
+            errorMessage.value = describeError(error)
+            if (!refresh) {
+                achievements.value = []
+            }
         } finally {
             if (seq === requestSeq) {
                 loading.value = false
+                refreshing.value = false
             }
         }
     }
 
-    onMounted(loadAchievements)
+    const refreshAchievements = () => loadAchievements({ refresh: true })
+
+    onMounted(() => loadAchievements())
 </script>
 
 <style scoped>
@@ -599,11 +662,24 @@
         color: #0b6fb8;
     }
 
+    .progress-row span.done {
+        color: #2e9e6b;
+    }
+
+    .progress-row strong.done {
+        color: #2e9e6b;
+    }
+
+    .refresh-error {
+        margin-bottom: 16px;
+    }
+
     .unlocked-foot {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
+        margin-top: 10px;
         font-size: 12px;
         color: #909399;
     }

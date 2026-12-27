@@ -80,10 +80,22 @@
                                 <el-option
                                     v-for="ticket in tickets"
                                     :key="ticket.id"
-                                    :label="`${ticket.title}（${ticket.type || '体验'}）`"
+                                    :label="ticketOptionLabel(ticket)"
                                     :value="ticket.id"
                                 />
                             </el-select>
+                            <div v-if="selectedTicket" class="selected-ticket">
+                                <span class="selected-ticket-icon">🎫</span>
+                                <div class="selected-ticket-info">
+                                    <strong>{{ selectedTicket.title }}</strong>
+                                    <span>
+                                        {{ selectedTicket.type || '体验' }}
+                                        <template v-if="selectedTicket.eventDate"> · {{ selectedTicket.eventDate }}</template>
+                                        <template v-if="selectedTicket.venue"> · {{ selectedTicket.venue }}</template>
+                                    </span>
+                                </div>
+                                <button type="button" class="selected-ticket-clear" @click="clearTicket">取消关联</button>
+                            </div>
                             <p v-if="optionsLoaded && !optionsLoading && !tickets.length" class="field-hint">
                                 我的票夹还是空的，<router-link to="/ticket/edit">先记录一张票根</router-link>
                             </p>
@@ -139,6 +151,15 @@
                             </div>
                         </div>
                     </el-form-item>
+
+                    <el-alert
+                        v-if="submitError"
+                        class="submit-error"
+                        type="error"
+                        show-icon
+                        :closable="false"
+                        :title="submitError"
+                    />
 
                     <div class="form-actions">
                         <el-button type="primary" size="large" :loading="submitting" @click="handleSubmit">
@@ -196,6 +217,7 @@
     const loadingShare = ref(false)
     const optionsLoading = ref(false)
     const optionsError = ref('')
+    const submitError = ref('')
     const editError = ref('')
     const optionsLoaded = ref(false)
     const interests = ref([])
@@ -329,7 +351,7 @@
 
     // 关联票根可能不在当前票夹里（票根被删或演示数据），补一个只读选项用于回显
     if (data.ticket?.id && !tickets.value.some((item) => Number(item.id) === Number(data.ticket.id))) {
-    tickets.value.unshift({ ...data.ticket })
+    tickets.value.unshift({ ...data.ticket, isSnapshot: true })
     }
 
     Object.assign(form, {
@@ -364,7 +386,7 @@
     }
 
     form.ticketId = ticketId
-    handleTicketChange(ticketId)
+    handleTicketChange(ticketId, { silent: true })
     ElMessage.success('已带入票根信息，补充内容即可发布')
     }
 
@@ -377,8 +399,20 @@
     applyTicketFromQuery()
     }
 
-    const handleTicketChange = (ticketId) => {
-    const ticket = tickets.value.find((item) => item.id === Number(ticketId))
+    const ticketOptionLabel = (ticket) => {
+    const base = `${ticket.title}（${ticket.type || '体验'}）`
+    return ticket.isSnapshot ? `${base} · 票夹中已删除` : base
+    }
+
+    const handleTicketChange = (ticketId, options = {}) => {
+    if (!ticketId) {
+    if (!options.silent) {
+    ElMessage.info('已取消关联票根')
+    }
+    return
+    }
+
+    const ticket = tickets.value.find((item) => Number(item.id) === Number(ticketId))
     if (!ticket) return
 
     if (!form.title.trim()) {
@@ -390,6 +424,19 @@
     if (ticket.type && !form.tags.includes(ticket.type) && form.tags.length < 5) {
     form.tags.push(ticket.type)
     }
+
+    if (!options.silent) {
+    ElMessage.info(
+    ticket.isSnapshot
+    ? `已关联历史票根「${ticket.title}」`
+    : `已关联票根「${ticket.title}」，评分和类型标签已自动带入`
+    )
+    }
+    }
+
+    const clearTicket = () => {
+    form.ticketId = ''
+    ElMessage.info('已取消关联票根')
     }
 
     const addImage = () => {
@@ -421,6 +468,7 @@
     const handleSubmit = () => {
     formRef.value.validate(async (valid) => {
     if (!valid) return
+    submitError.value = ''
     if (!localStorage.getItem('token')) {
     ElMessage.warning('登录后才能发布分享')
     router.push({ path: '/login', query: { redirect: route.fullPath } })
@@ -442,7 +490,8 @@
     if (isEdit.value) {
     const res = await updateShareApi(editId.value, payload)
     if (res.data === null) {
-    ElMessage.error('保存失败，可能没有编辑权限')
+    submitError.value = '保存失败，可能没有编辑权限或分享已被删除'
+    ElMessage.error(submitError.value)
     return
     }
     ElMessage.success('修改已保存')
@@ -451,11 +500,19 @@
     }
 
     const res = await createShareApi(payload)
+    if (res.data === null) {
+    submitError.value = '发布失败，请稍后重试'
+    ElMessage.error(submitError.value)
+    return
+    }
     ElMessage.success('分享发布成功')
     const newId = res.data?.id
     router.push(newId ? `/share/${newId}` : '/community/feed')
     } catch (error) {
     console.error(isEdit.value ? '保存失败' : '发布失败', error)
+    submitError.value = isEdit.value
+    ? '保存失败，请检查网络后重试'
+    : '发布失败，请检查网络后重试'
     } finally {
     submitting.value = false
     }
@@ -471,6 +528,7 @@
     imageInput.value = ''
     editingCreateTime.value = ''
     editError.value = ''
+    submitError.value = ''
     }
 
     const goBack = () => {
@@ -630,6 +688,72 @@
         align-items: center;
         gap: 10px;
         margin-top: 8px;
+    }
+
+    .submit-error {
+        margin-top: 12px;
+    }
+
+    .selected-ticket {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        width: 100%;
+        margin-top: 8px;
+        padding: 8px 10px;
+        text-align: left;
+        background: #f2f8ff;
+        border: 1px solid #d9ecff;
+        border-radius: 8px;
+    }
+
+    .selected-ticket-icon {
+        margin-top: 1px;
+        font-size: 16px;
+    }
+
+    .selected-ticket-info {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
+    }
+
+    .selected-ticket-info strong {
+        display: block;
+        max-width: 100%;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.5;
+        color: #1f2d3d;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .selected-ticket-info span {
+        display: block;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #909399;
+        word-break: break-all;
+    }
+
+    .selected-ticket-clear {
+        flex-shrink: 0;
+        padding: 2px 6px;
+        font-family: inherit;
+        font-size: 12px;
+        color: #409eff;
+        background: none;
+        border: none;
+        cursor: pointer;
+    }
+
+    .selected-ticket-clear:hover {
+        text-decoration: underline;
     }
 
     .preview-column {

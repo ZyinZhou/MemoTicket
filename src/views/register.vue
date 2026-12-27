@@ -104,6 +104,7 @@ const handleRegister = () => {
           if (loginRes.token) {
             localStorage.setItem('token', loginRes.token)
             localStorage.setItem('user_id', loginRes.user_id)
+            localStorage.setItem('nickname', registerForm.username)
             ElMessage.success('注册成功，已自动登录')
             router.push('/')
             return
