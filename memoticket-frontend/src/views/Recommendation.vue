@@ -13,7 +13,6 @@
             <button :class="{ active: currentTab === 1 }" @click="switchTab(1)">👍 推荐</button>
             <button :class="{ active: currentTab === 2 }" @click="switchTab(2)">👎 避雷</button>
 
-            <!-- 新增：按兴趣筛选 -->
             <el-select
                 v-model="selectedInterestId"
                 clearable
@@ -97,6 +96,7 @@
             v-model="showPublish"
             :title="currentTab === 1 ? '发布推荐' : '发布避雷'"
             width="520px"
+            class="responsive-dialog"
             @closed="resetForm"
         >
             <el-form label-position="top">
@@ -153,7 +153,12 @@
         </el-dialog>
 
         <!-- 详情弹窗 -->
-        <el-dialog v-model="showDetail" :title="detail?.share_type_label || '详情'" width="560px">
+        <el-dialog
+            v-model="showDetail"
+            :title="detail?.share_type_label || '详情'"
+            width="560px"
+            class="responsive-dialog"
+        >
             <template v-if="detail">
                 <div class="detail-head">
                     <h2>{{ detail.title }}</h2>
@@ -206,7 +211,6 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import CommunityPage from '../components/CommunityPage.vue'
-import { addBrowseHistory } from '../utils/history'
 import { getInterestListApi } from '../api/interest'
 import {
     createRecommendationApi,
@@ -345,14 +349,6 @@ const submitForm = async () => {
 const openDetail = async (item) => {
     detail.value = item
     showDetail.value = true
-    addBrowseHistory({
-        type: 'recommendation',
-        id: item.share_id ?? item.id,
-        title: item.title,
-        summary: item.content || '',
-        interestName: item.interestName || item.interest_name || '',
-        shareType: item.shareType ?? item.share_type
-    })
     try {
         const res = await getRecommendationDetailApi(item.share_id)
         if (res.data) {
@@ -577,14 +573,28 @@ onMounted(() => {
     color: #303133;
 }
 
+:deep(.responsive-dialog) {
+    max-width: 92vw;
+}
+
 @media (max-width: 640px) {
     .page-head {
         align-items: flex-start;
         flex-direction: column;
     }
 
+    .tabs {
+        gap: 8px;
+    }
+
     .interest-filter {
+        width: 100%;
+        order: 3;
         margin-left: 0;
+    }
+
+    .tab-count {
+        margin-left: auto;
     }
 }
 </style>

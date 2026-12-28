@@ -259,7 +259,26 @@ const handleCommand = (command) => {
   .c-nav-actions :deep(.el-button) { padding: 8px 13px; font-size: 13px; }
   .c-main { padding: 20px 14px 44px; }
 }
-@media (max-width: 560px) {
-  .register-link { display: none; }
-}
+    @media (max-width: 560px) {
+        .register-link {
+            display: none;
+        }
+
+        .c-nav {
+            padding: 10px 12px;
+            gap: 8px;
+        }
+
+        .c-nav-links {
+            gap: 8px 12px;
+        }
+
+        .nav-link {
+            font-size: 13px;
+        }
+
+        .c-nav-actions {
+            margin-left: auto;
+        }
+    }
 </style>
