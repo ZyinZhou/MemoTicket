@@ -80,6 +80,20 @@ src/utils/format.js                相对时间与摘要格式化
 `ticket{ticket_id,title,type,event_date,venue}`、`like_count`、`favorite_count`、`comment_count`、
 `is_liked`、`is_favorited`、`create_time`。页面内部统一使用驼峰字段。
 
+### 票夹与票根
+
+- `TicketEdit.vue` 新增兴趣多选：加载 `GET /api/interests`，提交时在票根 payload 中带
+  `interests: [兴趣 id...]`；编辑时从 `GET /api/tickets/:id` 回显，兼容
+  `interests / interestIds / interest_ids / interest / interest_id / interestId`。
+- `TicketList.vue` 新增按兴趣筛选和兴趣列：优先使用列表返回的兴趣字段，若列表未返回任何兴趣字段，
+  在筛选时按需补拉票根详情再判断。
+- 票夹重命名：点击标题旁「重命名」，保存在 localStorage（键
+  `memoticket_ticket_folder_<user_id>`，默认「我的票夹」），支持 1-20 个字符，刷新后保留。
+- 旧票根布局兼容：`src/utils/ticket.js` 统一归一化
+  `ticket_name / name / title`、`event_date / date`、`place / venue`、`note / content`、
+  `score / rating`、`interest_id / interestIds` 等字段；`src/api/ticket.js` 已在读取时自动归一化。
+- Mock 数据同时包含新布局票根与旧布局票根各一张，便于本地验证兼容逻辑。
+
 ### 分享的发布与管理
 
 - 票夹列表每行提供「分享」按钮，跳转 `/share/create?ticketId=<id>`，发布页会自动选中该票根，

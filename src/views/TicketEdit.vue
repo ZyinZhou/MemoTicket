@@ -11,7 +11,18 @@
 
                 <template v-else>
                     <h2>{{ isEdit ? '编辑票根' : '记录新票根' }}</h2>
-                    <p class="sub-title">{{ isEdit ? '修改票根信息，保存后可在分享中继续关联。' : '记录一次值得回忆的体验，之后可以用于发布分享。' }}</p>
+                    <p class="sub-title">{{ isEdit ? '修改票根信息与兴趣标签，保存后可在分享中继续关联。' : '记录一次值得回忆的体验，并选择相关的兴趣标签。' }}</p>
+
+                    <el-alert
+                        v-if="interestsError"
+                        class="form-warning"
+                        type="warning"
+                        show-icon
+                        :closable="false"
+                        title="兴趣分类加载失败，暂时无法选择或多选兴趣"
+                    >
+                        <el-button link type="primary" @click="loadInterests">重新加载兴趣</el-button>
+                    </el-alert>
 
                     <el-alert
                         v-if="submitError"
@@ -36,6 +47,28 @@
                                 <el-option label="旅游" value="旅游" />
                                 <el-option label="游戏" value="游戏" />
                             </el-select>
+                        </el-form-item>
+
+                        <el-form-item label="兴趣标签">
+                            <el-select
+                                v-model="form.interests"
+                                multiple
+                                filterable
+                                clearable
+                                placeholder="选择兴趣分类（可多选）"
+                                style="width: 100%"
+                                :loading="interestsLoading"
+                            >
+                                <el-option
+                                    v-for="item in interestOptions"
+                                    :key="item.id"
+                                    :label="item.name"
+                                    :value="item.id"
+                                />
+                            </el-select>
+                            <p v-if="!interestsLoading && !interestsError && !interestOptions.length" class="field-hint">
+                                暂无可选兴趣分类
+                            </p>
                         </el-form-item>
 
                         <el-form-item label="活动日期" prop="event_date">
@@ -68,19 +101,33 @@
 </template>
 
 <script setup>
-    import { ref, reactive, onMounted, computed } from 'vue'
+    import { computed, onMounted, reactive, ref } from 'vue'
     import { useRoute, useRouter } from 'vue-router'
-    import CommunityPage from '../components/CommunityPage.vue'
-    import request from '../utils/request'
     import { ElMessage } from 'element-plus'
+    import CommunityPage from '../components/CommunityPage.vue'
+    import {
+        createTicketApi,
+        getTicketDetailApi,
+        updateTicketApi
+    } from '../api/ticket'
+    import { getInterestListApi } from '../api/interest'
+    import {
+        mergeInterestOptions,
+        normalizeInterestList,
+        normalizeTicket
+    } from '../utils/ticket'
 
     const route = useRoute()
     const router = useRouter()
     const formRef = ref(null)
     const loading = ref(false)
     const detailLoading = ref(false)
+    const interestsLoading = ref(false)
     const detailError = ref('')
+    const interestsError = ref('')
     const submitError = ref('')
+    const interests = ref([])
+    const extraInterests = ref([])
 
     const isEdit = computed(() => !!route.params.id)
 
@@ -91,8 +138,13 @@
         rating: 5,
         content: '',
         event_date: '', // 后端入参要求带下划线
-        venue: ''
+        venue: '',
+        interests: []
     })
+
+    const interestOptions = computed(() =>
+        mergeInterestOptions([...interests.value, ...extraInterests.value])
+    )
 
     const rules = {
         title: [
@@ -102,24 +154,49 @@
         type: [{ required: true, message: '请选择类型', trigger: 'change' }]
     }
 
+    const loadInterests = async () => {
+        interestsLoading.value = true
+        interestsError.value = ''
+        try {
+            const res = await getInterestListApi()
+            interests.value = normalizeInterestList(res.data || [])
+        } catch (error) {
+            console.error('兴趣分类加载失败', error)
+            interests.value = []
+            interestsError.value = '兴趣分类加载失败'
+        } finally {
+            interestsLoading.value = false
+        }
+    }
+
     const loadDetail = async () => {
         if (!isEdit.value) return
         detailLoading.value = true
         detailError.value = ''
         try {
-            const res = await request.get(`/api/tickets/${route.params.id}`)
+            const res = await getTicketDetailApi(route.params.id)
             if (!res.data) {
                 detailError.value = '未找到该票根，可能已被删除'
                 return
             }
-            // 回显数据，注意把返回的 eventDate 赋给表单的 event_date
+            const ticket = normalizeTicket(res.data)
+
+            // 票根上的兴趣可能不在兴趣列表中（旧数据），补充为可回显选项
+            if (ticket.interests?.length) {
+                extraInterests.value = ticket.interests.map((interest) => ({
+                    id: interest.id,
+                    name: interest.name || ''
+                }))
+            }
+
             Object.assign(form, {
-                title: res.data.title || '',
-                type: res.data.type || '',
-                rating: res.data.rating || 5,
-                content: res.data.content || '',
-                event_date: res.data.eventDate || '',
-                venue: res.data.venue || ''
+                title: ticket.title || '',
+                type: ticket.type || '',
+                rating: ticket.rating || 5,
+                content: ticket.content || '',
+                event_date: ticket.eventDate || '',
+                venue: ticket.venue || '',
+                interests: (ticket.interests || []).map((interest) => interest.id).filter((id) => id !== undefined && id !== null)
             })
         } catch (error) {
             console.error('获取票根失败', error)
@@ -131,10 +208,8 @@
         }
     }
 
-    onMounted(() => {
-        if (isEdit.value) {
-            loadDetail()
-        }
+    onMounted(async () => {
+        await Promise.all([loadInterests(), isEdit.value ? loadDetail() : Promise.resolve()])
     })
 
     const handleSubmit = () => {
@@ -143,12 +218,15 @@
             submitError.value = ''
             loading.value = true
             try {
-                const payload = { ...form }
+                const payload = {
+                    ...form,
+                    interests: Array.isArray(form.interests) ? form.interests : []
+                }
                 if (isEdit.value) {
-                    await request.put(`/api/tickets/${route.params.id}`, payload)
+                    await updateTicketApi(route.params.id, payload)
                     ElMessage.success('更新成功')
                 } else {
-                    await request.post('/api/tickets', payload)
+                    await createTicketApi(payload)
                     ElMessage.success('记录成功')
                 }
                 router.push('/tickets')
@@ -179,8 +257,15 @@
         color: #909399;
     }
 
-    .form-error {
+    .form-error,
+    .form-warning {
         margin-top: 16px;
+    }
+
+    .field-hint {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: #909399;
     }
 
     .state-box {

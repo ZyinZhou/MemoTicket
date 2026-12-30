@@ -31,6 +31,11 @@
                         <span class="meta-text">地点: {{ ticketInfo.venue || '未记录' }}</span>
                     </div>
 
+                    <div v-if="interestNames.length" class="interest-row">
+                        <span class="interest-label">兴趣标签：</span>
+                        <el-tag v-for="name in interestNames" :key="name" type="info" size="small">{{ name }}</el-tag>
+                    </div>
+
                     <div class="rating-box">
                         <span>我的评分：</span>
                         <el-rate :model-value="Number(ticketInfo.rating) || 0" disabled show-score text-color="#ff9900" />
@@ -65,15 +70,29 @@
 </template>
 
 <script setup>
-    import { onMounted, ref } from 'vue'
+    import { computed, onMounted, ref } from 'vue'
     import { useRoute } from 'vue-router'
     import CommunityPage from '../components/CommunityPage.vue'
-    import request from '../utils/request'
+    import { getTicketDetailApi } from '../api/ticket'
+    import { getInterestListApi } from '../api/interest'
+    import { getTicketInterestNames, normalizeInterestList, normalizeTicket } from '../utils/ticket'
 
     const route = useRoute()
     const loading = ref(false)
     const errorMessage = ref('')
     const ticketInfo = ref({})
+    const interests = ref([])
+
+    const interestNames = computed(() => getTicketInterestNames(ticketInfo.value, interests.value))
+
+    const loadInterests = async () => {
+        try {
+            const res = await getInterestListApi()
+            interests.value = normalizeInterestList(res.data || [])
+        } catch (error) {
+            console.warn('兴趣分类加载失败', error)
+        }
+    }
 
     const loadDetail = async () => {
         const id = route.params.id
@@ -81,8 +100,8 @@
         loading.value = true
         errorMessage.value = ''
         try {
-            const res = await request.get(`/api/tickets/${id}`)
-            ticketInfo.value = res.data || {}
+            const res = await getTicketDetailApi(id)
+            ticketInfo.value = normalizeTicket(res.data || {})
         } catch (error) {
             console.error('获取详情失败', error)
             ticketInfo.value = {}
@@ -94,7 +113,9 @@
         }
     }
 
-    onMounted(loadDetail)
+    onMounted(async () => {
+        await Promise.all([loadDetail(), loadInterests()])
+    })
 </script>
 
 <style scoped>
@@ -140,6 +161,19 @@
     .meta-text {
         color: #909399;
         font-size: 13px;
+    }
+
+    .interest-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 4px;
+    }
+
+    .interest-label {
+        font-size: 13px;
+        color: #909399;
     }
 
     .rating-box {

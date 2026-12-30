@@ -49,6 +49,53 @@ request.interceptors.response.use(
 // 核心：Mock 拦截器 (拦截真实请求，返回假数据)
 // ==========================================
 if (USE_MOCK) {
+  const mockInterests = [
+    { id: 1, name: '二次元动漫' },
+    { id: 2, name: '独立游戏' },
+    { id: 3, name: '户外徒步' },
+    { id: 4, name: '科幻电影' }
+  ]
+  // 同时覆盖新布局与旧布局：第二张票根使用 ticket_name/event_date/place/interest_id
+  const mockTickets = [
+    {
+      id: 1,
+      title: '《奥本海默》',
+      type: '电影',
+      rating: 5,
+      eventDate: '2026-11-01',
+      venue: '万达影城',
+      content: '非常震撼的电影，视听盛宴！',
+      interests: [
+        { id: 4, name: '科幻电影' },
+        { id: 1, name: '二次元动漫' }
+      ]
+    },
+    {
+      id: 2,
+      ticket_name: '《青川怪谈》',
+      type: '剧本杀',
+      score: 4,
+      event_date: '2026-11-10',
+      place: '迷之屋',
+      note: '氛围很好，DM 控场稳定。',
+      interest_id: 2
+    }
+  ]
+  let nextMockTicketId = 10
+
+  const parseBody = (cfg) => {
+    if (!cfg.data) return {}
+    if (typeof cfg.data === 'string') {
+      try {
+        return JSON.parse(cfg.data)
+      } catch {
+        return {}
+      }
+    }
+    return cfg.data
+  }
+  const clone = (value) => JSON.parse(JSON.stringify(value))
+
   request.interceptors.request.use(config => {
     // 使用自定义 adapter 拦截请求
     config.adapter = (cfg) => {
@@ -69,32 +116,58 @@ if (USE_MOCK) {
         }
         // 3. 获取兴趣列表
         else if (url.includes('/api/interests') && method === 'get') {
-          data = { code: 200, data: [
-            { id: 1, name: '二次元动漫' }, { id: 2, name: '独立游戏' }, 
-            { id: 3, name: '户外徒步' }, { id: 4, name: '科幻电影' }
-          ]};
+          data = { code: 200, data: clone(mockInterests) };
         }
-        // 4. 获取票根列表 (带假数据)
+        // 4. 获取票根列表
         else if (url === '/api/tickets' && method === 'get') {
-          data = { code: 200, data: [
-            { id: 1, title: "《奥本海默》", type: "电影", rating: 5, eventDate: "2026-11-01", venue: "万达影城" },
-            { id: 2, title: "《青川怪谈》", type: "剧本杀", rating: 4, eventDate: "2026-11-10", venue: "迷之屋" }
-          ]};
+          data = { code: 200, data: clone(mockTickets) };
         }
         // 5. 获取票根详情
-        else if (url.match(/\/api\/tickets\/\d+/) && method === 'get') {
-          data = { code: 200, data: {
-            id: 1, title: "《奥本海默》", type: "电影", rating: 5, 
-            content: "非常震撼的电影，视听盛宴！", eventDate: "2026-11-01", venue: "万达影城"
-          }};
+        else if (url.match(/\/api\/tickets\/\d+$/) && method === 'get') {
+          const id = Number(url.split('/').pop())
+          const ticket = mockTickets.find((item) => Number(item.id) === id)
+          data = ticket
+            ? { code: 200, data: clone(ticket) }
+            : { code: 404, msg: '票根不存在' }
         }
         // 6. 删除票根
-        else if (url.match(/\/api\/tickets\/\d+/) && method === 'delete') {
+        else if (url.match(/\/api\/tickets\/\d+$/) && method === 'delete') {
+          const id = Number(url.split('/').pop())
+          const index = mockTickets.findIndex((item) => Number(item.id) === id)
+          if (index >= 0) mockTickets.splice(index, 1)
           data = { code: 200, msg: "删除成功" };
         }
-        // 7. 创建/修改票根
-        else if (url.includes('/api/tickets') && (method === 'post' || method === 'put')) {
-          data = { code: 200, msg: "操作成功", data: { id: 99, createTime: "2026-11-15 12:00:00" } };
+        // 7. 创建票根
+        else if (url === '/api/tickets' && method === 'post') {
+          const body = parseBody(cfg)
+          const ticket = {
+            ...body,
+            id: nextMockTicketId++,
+            eventDate: body.event_date || body.eventDate || '',
+            ticket_name: body.title || body.ticket_name || '',
+            title: body.title || body.ticket_name || '',
+            venue: body.venue || body.place || '',
+            content: body.content || body.note || '',
+            interests: Array.isArray(body.interests) ? clone(body.interests) : []
+          }
+          mockTickets.unshift(ticket)
+          data = { code: 200, msg: "操作成功", data: clone(ticket) };
+        }
+        // 8. 修改票根
+        else if (url.match(/\/api\/tickets\/\d+$/) && method === 'put') {
+          const id = Number(url.split('/').pop())
+          const index = mockTickets.findIndex((item) => Number(item.id) === id)
+          const body = parseBody(cfg)
+          if (index >= 0) {
+            const current = mockTickets[index]
+            const updated = typeof current.ticket_name === 'string' && !current.title
+              ? { ...current, ...body, id: current.id, title: body.title || body.ticket_name || current.ticket_name }
+              : { ...current, ...body, id: current.id }
+            mockTickets[index] = updated
+            data = { code: 200, msg: "操作成功", data: clone(updated) }
+          } else {
+            data = { code: 404, msg: '票根不存在' }
+          }
         }
         // 其他未定义接口，默认返回成功
         else {
