@@ -15,12 +15,18 @@
         </div>
         <div class="hero-actions">
           <el-button v-if="isMe" @click="$router.push('/profile')">编辑个人资料</el-button>
+          <template v-else>
+            <el-button @click="goMessages">发消息</el-button>
+            <el-button :type="followStats.isFollowing ? 'default' : 'primary'" :loading="followLoading" @click="toggleFollow">
+              {{ followStats.isFollowing ? '已关注' : '+ 关注' }}
+            </el-button>
+          </template>
         </div>
       </section>
 
       <section class="stats card">
-        <div class="stat"><div class="num">0</div><div class="label">粉丝</div></div>
-        <div class="stat"><div class="num">0</div><div class="label">关注</div></div>
+        <div class="stat"><div class="num">{{ followStats.followers }}</div><div class="label">粉丝</div></div>
+        <div class="stat"><div class="num">{{ followStats.following }}</div><div class="label">关注</div></div>
         <div class="stat"><div class="num">{{ shares.length }}</div><div class="label">动态/分享</div></div>
         <div class="stat"><div class="num">{{ publicFolders.length }}</div><div class="label">公开票夹</div></div>
       </section>
@@ -69,8 +75,10 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import CommunityPage from '../components/CommunityPage.vue'
 import { getPublicUserProfileApi } from '../api/user'
+import { followUserApi, getFollowStatsApi, unfollowUserApi } from '../api/social'
 import { getFeedListApi } from '../api/community'
 import { getPublicTicketsApi, getTicketFoldersApi, toggleTicketFolderLikeApi } from '../api/ticket'
 
@@ -87,6 +95,8 @@ const isMe = computed(() => userId.value && userId.value === Number(localStorage
 const avatar = computed(() => (profile.value.nickname || profile.value.username || '用').slice(0, 1))
 
 const publicFolders = ref([])
+const followStats = ref({ followers: 0, following: 0, isFollowing: false })
+const followLoading = ref(false)
 
 const normalizeShare = (r) => ({
   id: r.id ?? r.shareId,
@@ -147,6 +157,15 @@ const load = async () => {
     shares.value = rows.map(normalizeShare).filter((s) => Number(s.authorId) === userId.value)
   } catch { shares.value = [] }
 
+  try {
+    const fs = await getFollowStatsApi(userId.value)
+    followStats.value = {
+      followers: Number(fs?.data?.followers || 0),
+      following: Number(fs?.data?.following || 0),
+      isFollowing: Boolean(fs?.data?.isFollowing)
+    }
+  } catch { followStats.value = { followers: 0, following: 0, isFollowing: false } }
+
   loading.value = false
 }
 
@@ -168,6 +187,31 @@ const likeFolder = async (folder) => {
     folder.liked = !!res?.data?.liked
     folder.likeCount = Number(res?.data?.likeCount || 0)
   } catch {}
+}
+
+const goMessages = () => router.push({ path: '/messages', query: { to: String(userId.value) } })
+
+const toggleFollow = async () => {
+  if (!localStorage.getItem('token')) {
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  followLoading.value = true
+  try {
+    const res = followStats.value.isFollowing
+      ? await unfollowUserApi(userId.value)
+      : await followUserApi(userId.value)
+    followStats.value = {
+      isFollowing: Boolean(res?.data?.isFollowing),
+      followers: Number(res?.data?.followers ?? followStats.value.followers),
+      following: Number(res?.data?.following ?? followStats.value.following)
+    }
+    ElMessage.success(followStats.value.isFollowing ? '已关注' : '已取消关注')
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.msg || e?.msg || '操作失败')
+  } finally {
+    followLoading.value = false
+  }
 }
 
 watch(userId, load)

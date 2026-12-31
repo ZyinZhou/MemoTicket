@@ -17,13 +17,16 @@
 | 7 | `achievement_schema.sql` | 成就定义 `Achievements`、用户成就解锁记录 `UserAchievements`，并写入 8 个成就定义 | 1（`Users`） |
 | 8 | `achievement_backfill.sql` | 为**已有业务数据**补写成就解锁记录（历史用户不会自动解锁），按与后端一致的门槛判定，只补不改不删 | 7（成就表已建） |
 | 9 | `ticket_folder_migration.sql` | 票夹与公开设置：`Tickets` 补 `FolderName`、`IsPublic`、`Template`、`BgImage`、`FontFamily`、`TitleColor`、`BodyColor`、`TextAlign`、`StyleJson` 共 9 列，新建 `TicketFolders`、`TicketLikes`、`TicketFolderLikes` 三表，并把 `Users.AvatarUrl` 放宽为 `NVARCHAR(MAX)` | 3（`Tickets`）、1（`Users`） |
+| 10 | `social_migration.sql` | 关注与私信：新建 `Follows`（关注关系，含用户对唯一约束）和 `Messages`（私信消息，含未读与会话索引）两表 | 1（`Users`） |
+| 11 | `group_message_migration.sql` | 组队群聊：新建 `ConversationGroups`（每活动一群）、`ConversationGroupMembers`（成员与已读时间）、`GroupMessages`（群消息）三表 | 4（`TeamActivities`）、1（`Users`） |
 
 `team_test_data.sql`、`ticket_test_data.sql` 是手工联调用的示例数据，**不要放进初始化流程**，重复执行会产生重复记录，详见第 7 节。
 
-执行完 9 个脚本后，库内应有 18 张表：
-`Users`、`Interests`、`UserInterests`、`Tickets`、`TicketInterests`、`Shares`、`ShareRatings`、`ShareLikes`、`ShareFavorites`、`ShareComments`、`CommunityPosts`、`TeamActivities`、`TeamActivityApplications`、`Achievements`、`UserAchievements`、`TicketFolders`、`TicketLikes`、`TicketFolderLikes`。
+执行完 11 个脚本后，本清单覆盖 23 张表：
+`Users`、`Interests`、`UserInterests`、`Tickets`、`TicketInterests`、`Shares`、`ShareRatings`、`ShareLikes`、`ShareFavorites`、`ShareComments`、`CommunityPosts`、`TeamActivities`、`TeamActivityApplications`、`Achievements`、`UserAchievements`、`TicketFolders`、`TicketLikes`、`TicketFolderLikes`、`Follows`、`Messages`、`ConversationGroups`、`ConversationGroupMembers`、`GroupMessages`。
+若还执行过社区动态模块的 `CommunityPostLikes` / `CommunityPostFavorites` / `CommunityPostComments`，库内共 26 张表。
 
-第 8 个 `achievement_backfill.sql` 不建表，只补数据：新库没有用户时执行它没有任何影响，可以安全跑。第 9 个 `ticket_folder_migration.sql` 既补列又建表，空库和旧库都能执行。
+第 8 个 `achievement_backfill.sql` 不建表，只补数据：新库没有用户时执行它没有任何影响，可以安全跑。第 9 个 `ticket_folder_migration.sql` 既补列又建表，空库和旧库都能执行。第 10、11 个 `social_migration.sql` / `group_message_migration.sql` 只建表与索引，空库和旧库都能执行。
 
 ## 2. 执行方式
 
@@ -45,13 +48,15 @@ sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\community_post_sch
 sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\achievement_schema.sql
 sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\achievement_backfill.sql
 sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\ticket_folder_migration.sql
+sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\social_migration.sql
+sqlcmd -S localhost -U sa -P %DB_PWD% -C -f 65001 -i database\group_message_migration.sql
 ```
 
 `-f 65001` 不能省。脚本里有中文注释，sqlcmd 默认按本地代码页读取 UTF-8 文件，会把注释末尾和下一行拼在一起，导致语句被当成注释、报出“数据库已存在”之类的假错误。
 
 ## 3. 重复执行
 
-- 9 个脚本都可在同一个库上反复执行：库、表、列、索引、外键、默认值都先判断是否存在。
+- 11 个脚本都可在同一个库上反复执行：库、表、列、索引、外键、默认值都先判断是否存在。
 - `init.sql` 的 8 个内置兴趣、`achievement_schema.sql` 的 8 个成就定义均按唯一键去重，重复执行不会产生重复行。
 - `achievement_backfill.sql` 只插入缺少的解锁记录（`NOT EXISTS` + 唯一约束兜底），重复执行不会重复解锁。
 - `ticket_folder_migration.sql` 的加列、建表都用 `IF COL_LENGTH` / `IF OBJECT_ID` 判断，`Users.AvatarUrl` 放宽只在当前仍是 1000 字时才执行，重复执行无副作用。
@@ -65,7 +70,8 @@ SELECT COUNT(*) FROM sys.tables WHERE name IN
   ('Users','Interests','UserInterests','Tickets','TicketInterests','Shares',
    'ShareRatings','ShareLikes','ShareFavorites','ShareComments',
    'CommunityPosts','TeamActivities','TeamActivityApplications',
-   'Achievements','UserAchievements','TicketFolders','TicketLikes','TicketFolderLikes');  -- 应为 18
+   'Achievements','UserAchievements','TicketFolders','TicketLikes','TicketFolderLikes',
+   'Follows','Messages','ConversationGroups','ConversationGroupMembers','GroupMessages');  -- 应为 23
 SELECT COUNT(*) FROM dbo.Achievements;                   -- 应为 8
 SELECT COUNT(*) FROM dbo.UserAchievements;               -- 回填后 = 满足门槛的用户数×门槛数
 -- 票根 9 个新列是否齐全
@@ -90,6 +96,8 @@ WHERE a.Code = N'TICKET_MASTER';
 ## 5. 旧库升级（已有数据的库）
 
 如果有票夹、公开设置、票根展示相关接口报“列名无效”或查不到票夹，说明库还没执行 `ticket_folder_migration.sql`（清单第 9 项）。先跑它，再处理成就；两个都可重复执行，顺序不冲突。
+若关注/粉丝统计或私信接口报“无效的对象名”，执行 `social_migration.sql`（清单第 10 项），它只建表与索引，不影响已有数据。
+若组队审批后群聊或群消息接口报“无效的对象名”，执行 `group_message_migration.sql`（清单第 11 项），它只建表与索引，不影响已有数据。
 
 成就功能是后加的，接口只在业务动作成功时写解锁记录（`backend/achievement_service.py`），所以**功能上线前就存在的票根、分享、组队不会自动解锁**，成就页会显示“未解锁”。已有数据的库按下面顺序补：
 

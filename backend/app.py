@@ -17,6 +17,7 @@ from achievement_api import achievement_bp
 try:
     from user_api import user_bp
     from community_share_api import community_share_bp
+    from social_api import social_bp
     HAS_NEW_MODULES = True
 except ImportError:
     HAS_NEW_MODULES = False
@@ -36,6 +37,7 @@ app.register_blueprint(ticket_bp)
 if HAS_NEW_MODULES:
     app.register_blueprint(user_bp)
     app.register_blueprint(community_share_bp)
+    app.register_blueprint(social_bp)
 
 # ================= 统一扩展：数据库连接与 Token 序列化器 =================
 # community_share_api / user_api 通过 app.extensions 复用统一的连接与 Token 序列化器。

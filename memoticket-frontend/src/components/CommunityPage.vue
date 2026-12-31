@@ -10,6 +10,7 @@
       <nav class="c-nav-links">
         <router-link to="/" class="nav-link" :class="{ active: active === 'home' }">首页</router-link>
         <router-link to="/community/feed" class="nav-link" :class="{ active: active === 'feed' }">社区动态</router-link>
+        <router-link to="/interests" class="nav-link" :class="{ active: active === 'interests' }">兴趣广场</router-link>
         <router-link to="/teams" class="nav-link" :class="{ active: active === 'teams' }">组队活动</router-link>
         <router-link to="/recommendations" class="nav-link" :class="{ active: active === 'recommendation' }">推荐避雷</router-link>
         <router-link to="/ticket-show" class="nav-link" :class="{ active: active === 'ticket-show' }">票展</router-link>
@@ -40,7 +41,7 @@
                 <el-dropdown-item command="profile">个人资料</el-dropdown-item>
                 <el-dropdown-item command="recent">最近浏览</el-dropdown-item>
                 <el-dropdown-item command="messages">
-                  <span class="menu-msg">私信<el-badge v-if="unreadCount > 0" :value="unreadCount" class="msg-badge" /></span>
+                  <span class="menu-msg">消息<el-badge v-if="unreadCount > 0" :value="unreadCount" class="msg-badge" /></span>
                 </el-dropdown-item>
                 <el-dropdown-item command="settings">设置</el-dropdown-item>
                 <el-dropdown-item command="logout" divided>退出</el-dropdown-item>
@@ -69,9 +70,11 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getUserInfoApi } from '../api/user'
+import { getUserInfoApi, logoutApi } from '../api/user'
+import { getUnreadMessagesCountApi } from '../api/social'
 import {
   PROFILE_UPDATED_EVENT,
+  MESSAGES_UPDATED_EVENT,
   avatarText as getAvatarText,
   avatarUrl as getAvatarUrl,
   clearCachedProfile,
@@ -90,7 +93,7 @@ const route = useRoute()
 const router = useRouter()
 const isLoggedIn = ref(Boolean(localStorage.getItem('token')))
 const profileTick = ref(0)
-const unreadCount = ref(Number(localStorage.getItem('memoticket_unread_messages') || 0))
+const unreadCount = ref(0)
 const searchKeyword = ref(String(route.query.q || ''))
 
 const avatarText = computed(() => {
@@ -102,23 +105,34 @@ const avatarUrl = computed(() => {
   return getAvatarUrl()
 })
 
-const refreshProfile = async () => {
-  if (!isLoggedIn.value) return
-  if (getCachedProfile()) { profileTick.value += 1; return }
+const refreshUnreadCount = async () => {
+  if (!isLoggedIn.value) { unreadCount.value = 0; return }
   try {
-    const res = await getUserInfoApi()
-    if (res?.data) {
-      setCachedProfile(res.data)
-      profileTick.value += 1
-    }
-  } catch {}
+    const res = await getUnreadMessagesCountApi()
+    unreadCount.value = Number(res?.data?.unreadCount || 0)
+  } catch {
+    unreadCount.value = 0
+  }
+}
+
+const refreshProfile = async () => {
+  if (!isLoggedIn.value) { unreadCount.value = 0; return }
+  if (getCachedProfile()) { profileTick.value += 1 } else {
+    try {
+      const res = await getUserInfoApi()
+      if (res?.data) {
+        setCachedProfile(res.data)
+        profileTick.value += 1
+      }
+    } catch {}
+  }
+  refreshUnreadCount()
 }
 
 watch(
   () => route.fullPath,
   () => {
     isLoggedIn.value = Boolean(localStorage.getItem('token'))
-    unreadCount.value = Number(localStorage.getItem('memoticket_unread_messages') || 0)
     profileTick.value += 1
     searchKeyword.value = String(route.query.q || '')
     refreshProfile()
@@ -126,19 +140,24 @@ watch(
 )
 
 const onProfileUpdated = () => { profileTick.value += 1 }
+const onMessagesUpdated = () => refreshUnreadCount()
 
 onMounted(() => {
   refreshProfile()
   window.addEventListener(PROFILE_UPDATED_EVENT, onProfileUpdated)
+  window.addEventListener(MESSAGES_UPDATED_EVENT, onMessagesUpdated)
 })
-onUnmounted(() => window.removeEventListener(PROFILE_UPDATED_EVENT, onProfileUpdated))
+onUnmounted(() => {
+  window.removeEventListener(PROFILE_UPDATED_EVENT, onProfileUpdated)
+  window.removeEventListener(MESSAGES_UPDATED_EVENT, onMessagesUpdated)
+})
 
 const handleSearch = () => {
   const q = searchKeyword.value.trim()
   router.push({ path: '/search', query: q ? { q } : {} })
 }
 
-const handleCommand = (command) => {
+const handleCommand = async (command) => {
   const map = {
     'my-home': '/my-home',
     profile: '/profile',
@@ -147,10 +166,12 @@ const handleCommand = (command) => {
     settings: '/settings'
   }
   if (command === 'logout') {
+    try { await logoutApi() } catch {}
     localStorage.removeItem('token')
     localStorage.removeItem('user_id')
     clearCachedProfile()
     isLoggedIn.value = false
+    unreadCount.value = 0
     ElMessage.success('已退出登录')
     router.push('/login')
     return

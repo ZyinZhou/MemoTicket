@@ -42,14 +42,17 @@ def token_required(f):
         except Exception:
             return jsonify({"code": 401, "msg": "Token 验证失败"}), 401
 
-        if token_nonce:
-            conn = get_db_connection()
-            cursor = conn.cursor()
-            cursor.execute("SELECT TokenNonce FROM Users WHERE UserId = ?", (user_id,))
-            row = cursor.fetchone()
-            conn.close()
-            if not row or row[0] != token_nonce:
-                return jsonify({"code": 401, "msg": "登录已失效，请重新登录"}), 401
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT TokenNonce FROM Users WHERE UserId = ?", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if not row:
+            return jsonify({"code": 401, "msg": "登录已失效，请重新登录"}), 401
+        db_nonce = row[0]
+        # 兼容历史空 nonce：仅当库中也为空时放行；logout 会写入新 nonce 从而使旧 token 失效
+        if db_nonce != token_nonce:
+            return jsonify({"code": 401, "msg": "登录已失效，请重新登录"}), 401
 
         return f(user_id, *args, **kwargs)
     return decorated

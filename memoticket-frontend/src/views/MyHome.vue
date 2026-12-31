@@ -14,6 +14,7 @@
           </div>
         </div>
         <div class="hero-actions">
+          <el-button @click="$router.push('/messages')">消息</el-button>
           <el-button @click="$router.push('/profile')">编辑个人资料</el-button>
         </div>
       </section>
@@ -93,6 +94,14 @@
             </div>
             <el-empty v-if="!allFolders.length" description="还没有票夹，先创建一个吧" :image-size="90" />
           </el-tab-pane>
+
+          <el-tab-pane label="我的收藏" name="favorites">
+            <InteractionList :key="activeTab + '-favorites'" type="favorited" />
+          </el-tab-pane>
+
+          <el-tab-pane label="我点赞过的" name="likes">
+            <InteractionList :key="activeTab + '-likes'" type="liked" />
+          </el-tab-pane>
         </el-tabs>
       </section>
     </div>
@@ -104,7 +113,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import CommunityPage from '../components/CommunityPage.vue'
+import InteractionList from '../components/InteractionList.vue'
 import { getUserInfoApi } from '../api/user'
+import { getFollowStatsApi } from '../api/social'
 import { getMySharesApi } from '../api/community'
 import { getTeamActivitiesApi } from '../api/team'
 import { getAchievementListApi } from '../api/achievement'
@@ -195,6 +206,14 @@ const load = async () => {
   } catch { myTickets.value = []; ticketFolders.value = [] }
 
   stats.value.posts = myShares.value.length
+  try {
+    const fs = await getFollowStatsApi(uid)
+    stats.value.followers = Number(fs?.data?.followers || 0)
+    stats.value.following = Number(fs?.data?.following || 0)
+  } catch {
+    stats.value.followers = 0
+    stats.value.following = 0
+  }
   loading.value = false
 }
 

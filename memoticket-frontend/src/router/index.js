@@ -71,7 +71,7 @@ const routes = [
     path: '/messages',
     name: 'Messages',
     component: () => import('../views/Messages.vue'),
-    meta: { requiresAuth: true, title: '私信' }
+    meta: { requiresAuth: true, title: '消息' }
   },
   {
     path: '/settings',
@@ -136,8 +136,15 @@ const routes = [
     meta: { title: '推荐避雷' }
   },
 
+  // ---------------- 兴趣广场（C 成员后续完善搜索/创建/加入退出与兴趣圈） ----------------
+  {
+    path: '/interests',
+    name: 'InterestSquare',
+    component: () => import('../views/InterestSquare.vue'),
+    meta: { title: '兴趣广场' }
+  },
+
   // 旧入口兼容
-  { path: '/interests', redirect: '/' },
   { path: '/home', redirect: '/' },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]

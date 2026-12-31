@@ -208,7 +208,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import CommunityPage from '../components/CommunityPage.vue'
 import { getInterestListApi } from '../api/interest'
@@ -220,6 +220,7 @@ import {
 } from '../api/recommendation'
 
 const router = useRouter()
+const route = useRoute()
 
 const currentTab = ref(1)
 const loading = ref(false)
@@ -375,9 +376,29 @@ const removeDetail = async () => {
     }
 }
 
+const openHighlighted = async () => {
+    const id = Number(route.query.highlight || 0)
+    if (!id) return
+    try {
+        const res = await getRecommendationDetailApi(id)
+        if (!res.data) return
+        if (res.data.share_type === 1 || res.data.share_type === 2) {
+            currentTab.value = res.data.share_type
+            await fetchList()
+            detail.value = res.data
+            showDetail.value = true
+        } else {
+            router.replace({ path: `/share/${id}` })
+        }
+    } catch (error) {
+        console.error('定位分享详情失败', error)
+    }
+}
+
 onMounted(() => {
     fetchInterests()
     fetchList()
+    openHighlighted()
 })
 </script>
 

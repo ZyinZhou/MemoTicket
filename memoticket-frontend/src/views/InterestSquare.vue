@@ -1,30 +1,33 @@
 <template>
-    <div class="interest-square-page">
-        <div class="page-header">
-            <div>
-                <h1>🌟 兴趣广场</h1>
-                <p>发现主题，探索同好。</p>
-            </div>
-        </div>
-
-        <div v-if="loading" class="message">正在加载兴趣...</div>
-        <div v-else-if="errorMessage" class="message error">
-            {{ errorMessage }} <el-button link @click="loadInterests">重新加载</el-button>
-        </div>
-        <template v-else>
-            <div class="square-container">
-                <div v-for="item in interests" :key="item.id" class="interest-card">
-                    <div class="interest-icon">🌟</div>
-                    <h3 class="interest-name">{{ item.name }}</h3>
+    <CommunityPage active="interests">
+        <div class="interest-square-page">
+            <div class="page-header">
+                <div>
+                    <h1>🌟 兴趣广场</h1>
+                    <p>发现主题，探索同好。</p>
                 </div>
             </div>
-            <el-empty v-if="interests.length === 0" description="暂无兴趣数据" />
-        </template>
-    </div>
+
+            <div v-if="loading" class="message">正在加载兴趣...</div>
+            <div v-else-if="errorMessage" class="message error">
+                {{ errorMessage }} <el-button link @click="loadInterests">重新加载</el-button>
+            </div>
+            <template v-else>
+                <div class="square-container">
+                    <div v-for="item in interests" :key="item.id" class="interest-card" @click="$router.push({ path: '/community/feed', query: { interestId: item.id } })">
+                        <div class="interest-icon">🌟</div>
+                        <h3 class="interest-name">{{ item.name }}</h3>
+                    </div>
+                </div>
+                <el-empty v-if="interests.length === 0" description="暂无兴趣数据" />
+            </template>
+        </div>
+    </CommunityPage>
 </template>
 
 <script setup>
     import { onMounted, ref } from 'vue'
+    import CommunityPage from '../components/CommunityPage.vue'
     import { getInterestListApi } from '../api/interest'
 
     const interests = ref([])

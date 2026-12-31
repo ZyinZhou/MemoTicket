@@ -165,6 +165,40 @@ def count_approved_applications(cursor, activity_id):
     )
     return int(cursor.fetchone()[0] or 0)
 
+
+def ensure_activity_group(cursor, activity_id, creator_id, title):
+    """为组队活动建立群聊，并把发起人与所有已通过申请的成员拉入同一群。"""
+    cursor.execute(
+        "SELECT GroupId FROM dbo.ConversationGroups WHERE ActivityId = ?",
+        (activity_id,)
+    )
+    row = cursor.fetchone()
+    if row:
+        group_id = row[0]
+    else:
+        name = f"组队群 · {title or ('活动' + str(activity_id))}"[:100]
+        cursor.execute(
+            """INSERT INTO dbo.ConversationGroups (ActivityId, Name, CreatedBy)
+               OUTPUT INSERTED.GroupId VALUES (?, ?, ?)""",
+            (activity_id, name, creator_id)
+        )
+        group_id = cursor.fetchone()[0]
+
+    member_ids = {int(creator_id)}
+    cursor.execute(
+        """SELECT UserId FROM dbo.TeamActivityApplications
+           WHERE ActivityId = ? AND Status = ?""",
+        (activity_id, APPLICATION_STATUS_APPROVED)
+    )
+    member_ids.update(int(r[0]) for r in cursor.fetchall())
+    for uid in sorted(member_ids):
+        cursor.execute(
+            """IF NOT EXISTS (SELECT 1 FROM dbo.ConversationGroupMembers WHERE GroupId = ? AND UserId = ?)
+                 INSERT INTO dbo.ConversationGroupMembers (GroupId, UserId) VALUES (?, ?)""",
+            (group_id, uid, group_id, uid)
+        )
+    return group_id
+
 def load_activity_list(cursor, interest_id=None):
     # 查询全部活动并统计参与人数；有活动时间的按时间升序，同日创建时间倒序，无时间的排最后
     # 参与人数口径：状态为“已通过”的申请记录
@@ -553,6 +587,13 @@ def withdraw_application(activity_id):
             "DELETE FROM TeamActivityApplications WHERE ApplicationId = ?",
             (application.ApplicationId,)
         )
+        if application.Status == APPLICATION_STATUS_APPROVED:
+            cursor.execute(
+                """DELETE FROM dbo.ConversationGroupMembers
+                   WHERE UserId = ? AND GroupId IN
+                     (SELECT GroupId FROM dbo.ConversationGroups WHERE ActivityId = ?)""",
+                (user_id, activity_id)
+            )
         conn.commit()
         message = "已退出活动" if application.Status == APPLICATION_STATUS_APPROVED else "已撤回申请"
         return jsonify({"code": 200, "msg": message}), 200
@@ -647,13 +688,15 @@ def review_application(activity_id, application_id):
             "UPDATE TeamActivityApplications SET Status = ? WHERE ApplicationId = ?",
             (new_status, application_id)
         )
+        group_id = None
         if new_status == APPLICATION_STATUS_APPROVED:
             unlock_achievements(cursor, application.UserId, [TEAM_JOINER])
+            group_id = ensure_activity_group(cursor, activity_id, activity.UserId, activity.Title)
         conn.commit()
         return jsonify({
             "code": 200,
             "msg": "审批成功",
-            "data": {"id": application_id, "status": new_status}
+            "data": {"id": application_id, "status": new_status, "groupId": group_id}
         }), 200
     except Exception as e:
         if conn:

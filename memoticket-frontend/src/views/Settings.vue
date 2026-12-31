@@ -32,7 +32,8 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import CommunityPage from '../components/CommunityPage.vue'
-import { clearCachedProfile, displayName as getDisplayName } from '../utils/user'
+import { clearCachedProfile, displayName as getDisplayName, MESSAGES_UPDATED_EVENT } from '../utils/user'
+import { logoutApi } from '../api/user'
 
 const router = useRouter()
 const displayName = computed(() => getDisplayName())
@@ -40,9 +41,11 @@ const displayName = computed(() => getDisplayName())
 const logout = async () => {
   try {
     await ElMessageBox.confirm('确定要退出登录吗？', '提示', { type: 'warning', confirmButtonText: '退出', cancelButtonText: '取消' })
+    try { await logoutApi() } catch {}
     localStorage.removeItem('token')
     localStorage.removeItem('user_id')
     clearCachedProfile()
+    window.dispatchEvent(new Event(MESSAGES_UPDATED_EVENT))
     ElMessage.success('已退出登录')
     router.push('/login')
   } catch {}

@@ -9,6 +9,7 @@ export function getCachedProfile() {
 }
 
 export const PROFILE_UPDATED_EVENT = 'memoticket:profile-updated'
+export const MESSAGES_UPDATED_EVENT = 'memoticket:messages-updated'
 
 export function setCachedProfile(profile) {
   if (!profile) return
